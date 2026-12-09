@@ -769,6 +769,11 @@ int cmd_replay(const Args& args) {
         json.field("assumed_pairs", report.assumed_pairs);
         json.field("choice_points", report.choice_points);
         json.field("max_choice_width", report.max_choice_width);
+        json.field("ties_by_edge", report.ties.proven_edge);
+        json.field("ties_by_primary_stamp", report.ties.primary_stamp);
+        json.field("ties_by_secondary_stamp", report.ties.secondary_stamp);
+        json.field("ties_by_id", report.ties.lower_id);
+        json.field("tie_examples_truncated", report.ties.truncated);
         json.field("target_errors", report.target_errors);
         json.field("decisions", target.decisions());
         json.field("state_digest", target.state().state_digest());
@@ -794,6 +799,16 @@ int cmd_replay(const Args& args) {
     std::printf("choices:      %llu steps with more than one legal event (widest %llu)\n",
                 static_cast<unsigned long long>(report.choice_points),
                 static_cast<unsigned long long>(report.max_choice_width));
+    // Why those choices went the way they did. A run whose ties are mostly
+    // `by id` is ordered by capture identity, which is stable but not evidence;
+    // a run with many `by edge` ties is one where the trace itself separated
+    // the alternatives and the tie-break merely confirmed it.
+    std::printf("tie reasons:  %llu by edge, %llu by primary stamp, %llu by secondary stamp, "
+                "%llu by id\n",
+                static_cast<unsigned long long>(report.ties.proven_edge),
+                static_cast<unsigned long long>(report.ties.primary_stamp),
+                static_cast<unsigned long long>(report.ties.secondary_stamp),
+                static_cast<unsigned long long>(report.ties.lower_id));
     std::printf("filled volume:%llu\n",
                 static_cast<unsigned long long>(target.state().orders().filled_volume()));
     std::printf("live orders:  %zu\n", target.state().orders().live_count());

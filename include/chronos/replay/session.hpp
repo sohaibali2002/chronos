@@ -46,6 +46,7 @@
 
 #include "chronos/causal/dependencies.hpp"
 #include "chronos/causal/graph.hpp"
+#include "chronos/causal/schedule.hpp"
 #include "chronos/core/result.hpp"
 #include "chronos/event/event.hpp"
 #include "chronos/replay/frontier.hpp"
@@ -87,6 +88,32 @@ struct ReplayPolicy {
 };
 
 /// What happened during a replay.
+/// One recorded choice, kept as an example in the report.
+struct TieRecord {
+    EventId chosen{0};
+    EventId runner_up{0};  ///< The event that would have been taken instead.
+    TieBasis basis{TieBasis::only_choice};
+};
+
+/// Why the scheduler resolved each tie, counted and (bounded) exemplified.
+///
+/// This is the "record why each tie was resolved" half of the proof account: a
+/// replay that reports 9 assumed pairs is telling the analyst there were 9
+/// choices without saying on what basis. A run dominated by `lower_id` is
+/// ordered by capture identity alone -- defensible only as a stable convention,
+/// never as evidence.
+struct TieAccount {
+    std::uint64_t only_choice{0};      ///< No tie: exactly one legal event.
+    std::uint64_t proven_edge{0};      ///< Edge decided; the others were "later".
+    std::uint64_t primary_stamp{0};    ///< First sort field (see CausalTieBreak).
+    std::uint64_t secondary_stamp{0};  ///< Second sort field.
+    std::uint64_t lower_id{0};         ///< Ids decided; weakest basis.
+
+    std::vector<TieRecord> examples{};
+    bool truncated{false};
+    static constexpr std::size_t kMaxExamples = 64;
+};
+
 struct ReplayReport {
     Status outcome{Status::ok};
     std::string reason{};
@@ -116,6 +143,11 @@ struct ReplayReport {
     /// admissible order and any replay of it is the same replay.
     std::uint64_t choice_points{0};
     std::uint64_t max_choice_width{0};
+
+    /// Why each tie was resolved. Counters are exact; `examples` retains the
+    /// first 64 choices so a report can name the events rather than allude to
+    /// them.
+    TieAccount ties{};
 };
 
 /// Consumer of a replay. Implementations must be deterministic and must not

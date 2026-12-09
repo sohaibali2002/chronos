@@ -18,6 +18,19 @@ All notable changes to CHRONOS are recorded here. The format follows
 
 ### Added
 
+- **Tie accounting — why a choice went the way it did.**
+  `CausalSchedule::last_basis()` classifies each delivery: `only_choice` (one
+  legal event), `proven_edge` (an edge decided, others were legal),
+  `primary_stamp` / `secondary_stamp` (which tie-break field decided), and
+  `lower_id` (ids alone separated the events). `last_runner_up()` names the
+  event that lost. `ReplayReport::ties` aggregates the five counters, keeps 64
+  examples, and `chronos replay` prints a `tie reasons:` line (also exported as
+  `ties_by_edge`, `ties_by_primary_stamp`, `ties_by_secondary_stamp`,
+  `ties_by_id`).
+  - The five counters always sum to `events_dispatched`, which the tests assert.
+  - 3 new tests (suite total 192): the basis for two identically-stamped events,
+    `conservative` refusing to deliver a fill before its submission, and
+    determinism across two independent sessions.
 - **`causal/schedule.hpp` — an incremental scheduler that cannot break an edge.**
   `CausalSchedule` releases a node exactly when its last parent has been
   delivered, exposes the ready set at every step, and lets a caller take any

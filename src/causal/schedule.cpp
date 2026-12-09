@@ -29,6 +29,22 @@ std::string_view to_string(CausalTieBreak tie) noexcept {
     return "unknown";
 }
 
+std::string_view to_string(TieBasis basis) noexcept {
+    switch (basis) {
+        case TieBasis::only_choice:
+            return "only_choice";
+        case TieBasis::proven_edge:
+            return "proven_edge";
+        case TieBasis::primary_stamp:
+            return "primary_stamp";
+        case TieBasis::secondary_stamp:
+            return "secondary_stamp";
+        case TieBasis::lower_id:
+            return "lower_id";
+    }
+    return "unknown";
+}
+
 CausalSchedule::CausalSchedule(const CausalGraph& graph, CausalTieBreak tie) noexcept
     : graph_(&graph), tie_(tie) {
     // indegree_ is indexed by the graph's internal node index. Using the dense
@@ -105,6 +121,22 @@ EventId CausalSchedule::take(std::size_t rank) {
     std::advance(chosen, static_cast<std::ptrdiff_t>(std::min(rank, ready_.size() - 1)));
 
     const Key key = *chosen;
+
+    // Record why this was a choice before erasing the evidence for it. The
+    // runner-up is the first element that is not the chosen one, i.e. the next
+    // best under the same tie-break -- the event that would have been delivered
+    // had policy differed by one rank.
+    last_runner_up_ = 0;
+    Key runner_key{};
+    bool has_runner = false;
+    if (ready_.size() > 1) {
+        auto runner = ready_.begin();
+        if (runner == chosen) ++runner;
+        last_runner_up_ = runner->id;
+        runner_key = *runner;
+        has_runner = true;
+    }
+
     ready_.erase(chosen);
 
     // Proven-edge bookkeeping. "Direct" is the honest claim: a path longer than
@@ -128,6 +160,24 @@ EventId CausalSchedule::take(std::size_t rank) {
     last_ = key.id;
     have_last_ = true;
     ++delivered_;
+
+    // Classification, strongest justification first. A proven edge outranks a
+    // timestamp comparison: it means the order was not a choice at all for this
+    // pair, whatever the clocks said. The stamp fields are compared in key
+    // order, so "primary" means whatever the instance's tie-break sorts on
+    // first -- latest under `evidence`, earliest under `earliest`.
+    last_basis_ = TieBasis::only_choice;
+    if (has_runner) {
+        if (last_edge_proven_) {
+            last_basis_ = TieBasis::proven_edge;
+        } else if (runner_key.earlier != key.earlier) {
+            last_basis_ = TieBasis::primary_stamp;
+        } else if (runner_key.later != key.later) {
+            last_basis_ = TieBasis::secondary_stamp;
+        } else {
+            last_basis_ = TieBasis::lower_id;
+        }
+    }
     return key.id;
 }
 

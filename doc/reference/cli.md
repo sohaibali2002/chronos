@@ -129,6 +129,18 @@ asserts; `assumed` counts choices the tie-break made among events that were
 simultaneously legal. `--ordering captured` reports `0/0` for both, because it
 claims nothing about order.
 
+A third line says *why* each tie was resolved:
+
+```text
+tie reasons:  201 by edge, 9 by primary stamp, 0 by secondary stamp, 0 by id
+```
+
+`by edge` is the strongest: the chosen event was joined to the previous one by
+an edge even though others were legal. `by primary stamp` and `by secondary
+stamp` name which field of the tie-break decided, and `by id` means only the
+event ids separated the alternatives. All five counters (including
+`only_choice`, the steps with nothing to choose) sum to the events dispatched.
+
 `--require-proven-order` stops at the first assumed pair, before dispatching
 that event, with `outcome: indeterminate` and exit 6; the reason names both
 event ids. It cannot be combined with `--ordering captured` (exit 2).

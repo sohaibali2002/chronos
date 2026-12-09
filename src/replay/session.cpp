@@ -233,6 +233,36 @@ ReplayReport ReplaySession::run(ReplayTarget& target, const ReplayPolicy& policy
         const EventId previous_id = cursor.last();
         const EventId next = cursor.take();
         const bool proven = cursor.last_edge_proven();
+
+        // Record why the step resolved as it did. Width 1 means there was no
+        // decision to explain; every wider step is counted under exactly one
+        // basis, so the five counters always sum to the number of deliveries.
+        const TieBasis basis = cursor.last_basis();
+        TieAccount& ties = report.ties;
+        switch (basis) {
+            case TieBasis::only_choice:
+                ++ties.only_choice;
+                break;
+            case TieBasis::proven_edge:
+                ++ties.proven_edge;
+                break;
+            case TieBasis::primary_stamp:
+                ++ties.primary_stamp;
+                break;
+            case TieBasis::secondary_stamp:
+                ++ties.secondary_stamp;
+                break;
+            case TieBasis::lower_id:
+                ++ties.lower_id;
+                break;
+        }
+        if (basis != TieBasis::only_choice) {
+            if (ties.examples.size() < TieAccount::kMaxExamples) {
+                ties.examples.push_back(TieRecord{next, cursor.last_runner_up(), basis});
+            } else {
+                ties.truncated = true;
+            }
+        }
         if (cursor.delivered() > 1) {
             if (proven) {
                 ++report.proven_pairs;

@@ -5,6 +5,12 @@ The full, human-readable changelog lives at the repository root in
 
 ## Unreleased
 
+- Tie accounting: `CausalSchedule::last_basis()` names the reason for each
+  delivery (`only_choice`, `proven_edge`, `primary_stamp`, `secondary_stamp`,
+  `lower_id`), `last_runner_up()` names the event that lost, and
+  `ReplayReport::ties` aggregates the five counters with up to 64 examples.
+  `chronos replay` prints `tie reasons:` in the same units (3 new tests, suite
+  total 192).
 - `causal/schedule.hpp`: incremental scheduler over the proof graph.
   `CausalSchedule` releases an event only when every parent has been delivered,
   reports the ready set (`width()`, `ready()`), and lets callers take any member

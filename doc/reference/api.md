@@ -161,6 +161,11 @@ a trace is the recorder's own order.
 event, not reachability through a path. That understates proof but never
 overstates it, and keeps the per-delivery check O(degree).
 
+`last_basis()` and `last_runner_up()` record why the last take() chose as it did
+(`TieBasis`: `only_choice`, `proven_edge`, `primary_stamp`, `secondary_stamp`,
+`lower_id`) and which event lost. `TieAccount` in `ReplayReport` aggregates
+those five counters and keeps the first 64 examples.
+
 `ReplayReport` publishes `proven_pairs`, `assumed_pairs`, `choice_points` and
 `max_choice_width` for proof-based orderings, and `ReplayPolicy::
 require_proven_order` makes the first assumed pair end the run with

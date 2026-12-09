@@ -53,6 +53,13 @@ ties broken:  137 (adjacent events whose intervals overlap)
 137 is not a defect. It is the number of places where the clocks could not
 distinguish two orderings. If you need fewer, tighten the clocks.
 
+The `tie reasons:` line below it says how those ties were resolved: `by edge`
+(the order was proved), `by primary stamp`, `by secondary stamp`, or `by id`
+(only the event ids separated the two). A run with many `by id` ties is ordered
+by capture identity, which is stable and reproducible but is not evidence. The
+same information is available per step as `CausalSchedule::last_basis()` and
+`last_runner_up()`.
+
 ### `conservative` -- earliest first
 
 Resolves every choice by ascending `earliest` time, but only among events whose

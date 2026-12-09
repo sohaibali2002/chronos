@@ -13,6 +13,7 @@
 
 #include "harness.hpp"
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -191,6 +192,86 @@ TEST(non_strict_replay_reports_proven_and_assumed_pairs) {
     CHECK(report.max_choice_width >= 2);
     CHECK_EQ(report.proven_pairs + report.assumed_pairs + 1,
              report.events_dispatched);  // every pair but the first
+}
+
+// Two legal events with identical stamps: only their ids separate them, so the
+// basis must say `lower_id` and the runner-up must be the event that lost.
+TEST(tie_basis_names_the_field_that_decided) {
+    std::vector<EventRecord> trace;
+    trace.push_back(order_new(20, 2, 1, 2, 5));
+    trace.push_back(order_new(10, 1, 1, 1, 5));
+
+    auto built = build_dependency_graph(trace);
+    REQUIRE_TRUE(built);
+    auto schedule = CausalSchedule::create(built.value().graph, CausalTieBreak::evidence);
+    REQUIRE_TRUE(schedule);
+
+    CausalSchedule& cursor = schedule.value();
+    CHECK_EQ(cursor.width(), std::size_t{2});
+    CHECK_EQ(cursor.take(), EventId{10});
+    CHECK(cursor.last_basis() == TieBasis::lower_id);
+    CHECK_EQ(cursor.last_runner_up(), EventId{20});
+}
+
+// The commit-3 property at session level: under `conservative`, an event with a
+// later stamp but a proven cause is delivered first. The fill is stamped 100 ns
+// before its submission; a timestamp sort would invert them, a scheduler cannot.
+TEST(conservative_cannot_deliver_a_fill_before_its_submission) {
+    std::vector<EventRecord> trace;
+    trace.push_back(order_fill(900, 2, 1, 7, 100));
+    trace.push_back(order_new(901, 1, 1, 7, 200));
+    ClockDomainRegistry clocks;
+
+    ReplaySession session(trace, clocks);
+    RecordingTarget target;
+    ReplayPolicy policy;
+    policy.ordering = OrderingPolicy::conservative;
+
+    const ReplayReport report = session.run(target, policy);
+    CHECK_EQ(report.outcome, Status::ok);
+
+    REQUIRE_EQ(target.seen.size(), std::size_t{2});
+    CHECK_EQ(target.seen[0], EventId{901});
+    CHECK_EQ(target.seen[1], EventId{900});
+    CHECK_EQ(report.assumed_pairs, std::uint64_t{0});
+    CHECK_EQ(report.proven_pairs, std::uint64_t{1});
+    // The fill was never legal until the submission was gone, so there was no
+    // choice to resolve: both steps had exactly one ready event.
+    CHECK_EQ(report.ties.only_choice, std::uint64_t{2});
+    CHECK_EQ(report.ties.proven_edge, std::uint64_t{0});
+}
+
+// Determinism is not an accident of a stable sort: the scheduler's choices are
+// fully determined by (graph, tie-break), so two independent cursors over the
+// same graph must produce the same order and the same basis for every step.
+TEST(conservative_is_deterministic_across_two_sessions) {
+    SyntheticConfig config;
+    config.events = 150;
+    const auto trace = generate_synthetic_trace(config);
+    REQUIRE_TRUE(trace);
+
+    ReplayPolicy policy;
+    policy.ordering = OrderingPolicy::conservative;
+
+    ReplaySession first(trace.value().events, trace.value().clocks);
+    RecordingTarget first_target;
+    const ReplayReport first_report = first.run(first_target, policy);
+
+    ReplaySession second(trace.value().events, trace.value().clocks);
+    RecordingTarget second_target;
+    const ReplayReport second_report = second.run(second_target, policy);
+
+    CHECK_EQ(first_report.outcome, second_report.outcome);
+    CHECK_EQ(first_target.seen.size(), second_target.seen.size());
+    CHECK(std::equal(first_target.seen.begin(), first_target.seen.end(),
+                     second_target.seen.begin()));
+    CHECK_EQ(first_report.ties.proven_edge, second_report.ties.proven_edge);
+    CHECK_EQ(first_report.ties.lower_id, second_report.ties.lower_id);
+    // Every delivery is counted under exactly one basis.
+    const TieAccount& ties = first_report.ties;
+    CHECK_EQ(ties.only_choice + ties.proven_edge + ties.primary_stamp + ties.secondary_stamp +
+                 ties.lower_id,
+             first_report.events_dispatched);
 }
 
 // A hand-built chain is fully proven, so the strict replay accepts it end to

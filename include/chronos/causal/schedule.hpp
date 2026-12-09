@@ -60,6 +60,32 @@
 
 namespace chronos {
 
+/// Why the scheduler chose one legal event over another.
+///
+/// Every delivery has a reason, and the reason is the difference between a
+/// report that says "we assumed an order" and one that says "we assumed it
+/// because the earliest stamp was smaller". The enum is ordered from strongest
+/// to weakest justification:
+///
+///   only_choice    there was nothing to choose (one event was ready);
+///   proven_edge    the chosen event was joined to the previous one by an edge,
+///                  so the order was proved even though others were legal;
+///   primary_stamp  the tie-break's first field decided (latest under
+///                  `evidence`, earliest under `earliest`, capture index under
+///                  `capture`);
+///   secondary_stamp the second field decided (the other timestamp);
+///   lower_id       the ids decided -- the weakest reason, meaningful only
+///                  because it is stable.
+enum class TieBasis : std::uint8_t {
+    only_choice = 0,
+    proven_edge = 1,
+    primary_stamp = 2,
+    secondary_stamp = 3,
+    lower_id = 4,
+};
+
+[[nodiscard]] std::string_view to_string(TieBasis basis) noexcept;
+
 /// How to pick among events the evidence leaves unordered.
 enum class CausalTieBreak : std::uint8_t {
     /// (latest, earliest, id). Identical to CausalGraph::topological_order.
@@ -135,6 +161,14 @@ public:
     /// more. Reports using this flag say "proven edge", not "proven order".
     [[nodiscard]] bool last_edge_proven() const noexcept { return last_edge_proven_; }
 
+    /// Why the last take() picked what it did. See TieBasis.
+    [[nodiscard]] TieBasis last_basis() const noexcept { return last_basis_; }
+
+    /// The event that lost the last choice, or 0 when there was nothing to
+    /// choose. Recorded so a report can name the alternative rather than
+    /// claiming "some other event" -- an analyst needs the id.
+    [[nodiscard]] EventId last_runner_up() const noexcept { return last_runner_up_; }
+
     /// True once take() has returned at least one event. Needed because event
     /// id 0 is a legal id (synthetic traces are zero-based), so zero cannot be
     /// used as the "nothing delivered yet" sentinel.
@@ -178,6 +212,8 @@ private:
     EventId last_{0};
     bool have_last_{false};
     bool last_edge_proven_{false};
+    TieBasis last_basis_{TieBasis::only_choice};
+    EventId last_runner_up_{0};
 };
 
 }  // namespace chronos
