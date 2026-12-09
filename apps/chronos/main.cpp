@@ -1,6 +1,6 @@
 // apps/chronos/main.cpp -- the `chronos` command-line tool.
 //
-// One binary, ten subcommands, stable exit codes. The CLI is intentionally
+// One binary, eleven subcommands, stable exit codes. The CLI is intentionally
 // thin: every command is a short orchestration of library calls, so that
 // anything the tool can do, an embedding application can do through the same
 // public headers (see doc/reference/api.md).
@@ -34,6 +34,7 @@
 #include "chronos/core/manifest.hpp"
 #include "chronos/event/payload.hpp"
 #include "chronos/experiment/compare.hpp"
+#include "chronos/gate/gate.hpp"
 #include "chronos/lab/lab.hpp"
 #include "chronos/ledger/segment.hpp"
 #include "chronos/replay/session.hpp"
@@ -281,6 +282,9 @@ void print_usage() {
         "                                  variants; exit 5 when a variant diverges\n"
         "  autopsy FILE [--ordering P]     latency distributions measured from the trace\n"
         "  manifest FILE [--out FILE]      print (or write) the run manifest\n"
+        "  gate    [--root DIR] [--manifest FILE]\n"
+        "                                  run the section 16.4 acceptance criteria;\n"
+        "                                  exit 5 when any criterion is unmet\n"
         "  version                         print version and build information\n"
         "\n"
         "ordering policies: captured | evidence_only (default) | conservative\n"
@@ -1182,6 +1186,83 @@ int cmd_lab(const Args& args) {
     return report.value().semantics_preserved ? kExitOk : kExitViolation;
 }
 
+// ---------------------------------------------------------------------------
+// gate
+// ---------------------------------------------------------------------------
+
+/// `gate` -- run section 16.4 of the design document against this build.
+///
+/// This is the one command whose *non*-zero exit is a statement about the build
+/// rather than about the input file: "this binary does not satisfy the
+/// specification it claims to implement". That is why it uses the contract
+/// violation code (5) rather than a generic failure, and why it prints the whole
+/// table before exiting -- an operator fixing one criterion needs to see the
+/// other nine at the same time.
+///
+/// Exit codes:
+///   0  every criterion met
+///   1  the gate itself could not run (an interior invariant failed)
+///   3  the manifest could not be written
+///   5  at least one criterion unmet
+int cmd_gate(const Args& args) {
+    GateConfig config;
+    if (args.has("root")) {
+        config.repository_root = args.get("root");
+    }
+
+    const auto report = run_acceptance_gate(config);
+    if (!report.has_value()) {
+        complain("gate could not run: " + report.error().detail);
+        return kExitInternal;
+    }
+
+    // Written before the verdict, so an unmet criterion still leaves the record
+    // of what was checked and what was missing.
+    Manifest manifest;
+    if (args.has("manifest")) {
+        manifest = gate_manifest(report.value());
+        const Status written = manifest.write(args.get("manifest"));
+        if (written != Status::ok) {
+            complain("cannot write manifest to " + args.get("manifest"));
+            return kExitIo;
+        }
+    }
+
+    if (args.has("json")) {
+        JsonWriter json;
+        json.begin_object();
+        json.field("command", "gate");
+        json.field("root", config.repository_root.string());
+        json.field("total", static_cast<std::uint64_t>(report.value().results.size()));
+        json.field("met_count", static_cast<std::uint64_t>(report.value().met_count));
+        json.field("all_met", report.value().all_met);
+        json.key("criteria");
+        json.begin_array();
+        for (const GateResult& result : report.value().results) {
+            json.begin_object();
+            json.field("id", result.code);
+            json.field("requirement", result.requirement);
+            json.field("met", result.met);
+            json.field("evidence", result.evidence);
+            json.end_object();
+        }
+        json.end_array();
+        if (args.has("manifest")) {
+            json.field("manifest_fingerprint", manifest.fingerprint());
+        }
+        json.end_object();
+        std::printf("%s\n", json.text().c_str());
+        return report.value().all_met ? kExitOk : kExitViolation;
+    }
+
+    std::printf("%s", render_gate_report(report.value()).c_str());
+    if (args.has("manifest")) {
+        std::printf("manifest: %s (fingerprint %s)\n", args.get("manifest").c_str(),
+                    manifest.fingerprint().c_str());
+    }
+    return report.value().all_met ? kExitOk : kExitViolation;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -1206,6 +1287,7 @@ int main(int argc, char** argv) {
     if (command == "lab") return cmd_lab(args);
     if (command == "autopsy") return cmd_autopsy(args);
     if (command == "manifest") return cmd_manifest(args);
+    if (command == "gate") return cmd_gate(args);
 
     complain("unknown command: " + command);
     print_usage();

@@ -23,9 +23,9 @@ namespace {
 ///      and putting them on stream 1 would make the public sequence appear to
 ///      go backwards -- exactly the modelling error that produces hundreds of
 ///      false clock regressions in a naive generator.
-constexpr StreamId kVenueStream = 1;
-constexpr StreamId kStrategyStream = 2;
-constexpr StreamId kPrivateStream = 3;
+constexpr StreamId kVenueStream = kSyntheticVenueStream;
+constexpr StreamId kStrategyStream = kSyntheticStrategyStream;
+constexpr StreamId kPrivateStream = kSyntheticPrivateStream;
 
 struct Builder {
     ClockDomainRegistry clocks;

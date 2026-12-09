@@ -17,39 +17,53 @@ your compiler, thermal state and allocation pattern will move it.
 
 ## Reference run
 
+machine: 16 vCPU x86-64 container, Debian 12, GCC 12.2.0, Ninja, RelWithDebInfo (-O2 -g), virtualised cloud host (see "What is not measured")
+
 ```text
 $ ./build/chronos_bench
 chronos micro-benchmarks
 note: one machine, one moment; not a service-level guarantee
 
-fnv1a64 (32 B payload)             10.6 ns/op      94.07 Mops/s  jitter p50=40 p99=50 p99.9=60 ns
-crc32 (16 KiB block)            35035.0 ns/op       0.03 Mops/s  jitter p50=34560 p99=41728 p99.9=49408 ns
-histogram record                    6.1 ns/op     162.89 Mops/s  jitter p50=30 p99=41 p99.9=41 ns
-ledger append (32 B)              414.7 ns/op       2.41 Mevents/s  (200000 events, 16215829 bytes)
-causal graph build                50.49 ms total  (100k events, 99999 edges)
+fnv1a64 (32 B payload)              9.7 ns/op     102.83 Mops/s  jitter p50=40 p99=51 p99.9=70 ns
+crc32 (16 KiB block)            35359.3 ns/op       0.03 Mops/s  jitter p50=34560 p99=42240 p99.9=44800 ns
+histogram record                    6.3 ns/op     159.80 Mops/s  jitter p50=30 p99=41 p99.9=50 ns
+ledger append (32 B)              395.5 ns/op       2.53 Mevents/s  (200000 events, 16215829 bytes)
+causal graph build                51.26 ms total  (100k events, 99999 edges)
 
 done
 ```
 
 What the numbers mean:
 
-- **FNV-1a, 10.6 ns per 32-byte payload** — about 3 GB/s. It hashes every
+- **FNV-1a, 9.7 ns per 32-byte payload** — about 3.3 GB/s. It hashes every
   event payload on the capture path, so it must stay in single-digit
   nanoseconds; it is close.
-- **CRC-32, 35 µs per 16 KiB block** — roughly 467 MB/s. It runs once per block,
-  not per event, and is a portable software implementation rather than a
+- **CRC-32, 35.4 µs per 16 KiB block** — roughly 464 MB/s. It runs once per
+  block, not per event, and is a portable software implementation rather than a
   hardware-intrinsic one. That trade is deliberate: the format must verify on
   any machine that reads it.
-- **Histogram record, 6.1 ns** — allocation-free; the counter array is sized at
+- **Histogram record, 6.3 ns** — allocation-free; the counter array is sized at
   construction.
-- **Ledger append, 415 ns per event** (2.41 M events/s) — includes interval
+- **Ledger append, 396 ns per event** (2.53 M events/s) — includes interval
   construction and the buffered copy. 200,000 synthetic events took 16.2 MB,
   about 81 bytes per event on disk. This is the number to size capture
   hardware by for synthetic records.
-- **Causal graph build, 50.5 ms per 100k events** — about 505 ns per event for
+- **Causal graph build, 51.3 ms per 100k events** — about 513 ns per event for
   the whole graph with one cycle check at the end. Building with a per-edge
   cycle check instead was measured at roughly 250 ms per 100k events earlier in
   development, which is why the bulk path exists.
+
+## Configurations measured
+
+One. The run above is the only hardware configuration `chronos gate` can point
+at, which is why acceptance criterion G-08 (a documented overhead figure on at
+least two distinct hardware configurations, design document section 16.4) is
+reported as **unmet**. A second row has to come from a real run on a second
+machine; inventing a number would defeat the purpose of the criterion.
+
+To add one, run the benchmark there, copy the output, and add a section here
+whose first line reads `machine: <one line describing that box>` followed by the
+verbatim output. The gate counts `machine:` lines; it does not read the numbers.
 
 ## What is not measured
 

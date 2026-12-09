@@ -142,10 +142,10 @@ existing file.
 
 ## Commands
 
-`ingest`, `inspect`, `replay`, `verify`, `compare`, `scenario`, `autopsy`,
-`manifest`, `version`. Exit codes: 0 ok, 1 internal, 2 usage, 3 io, 4 corrupt
-input, 5 contract violation, 6 indeterminate. See the
-[CLI reference](doc/reference/cli.md).
+`ingest`, `inspect`, `replay`, `verify`, `compare`, `scenario`, `lab`, `gate`,
+`autopsy`, `manifest`, `version`. Exit codes: 0 ok, 1 internal, 2 usage, 3 io,
+4 corrupt input, 5 contract violation or unmet acceptance criterion,
+6 indeterminate. See the [CLI reference](doc/reference/cli.md).
 
 ## When something goes wrong
 
@@ -171,6 +171,7 @@ editor — no site generator, no build step:
 - [Getting started](doc/getting-started.md)
 - [How-to: inject faults and prove a contract fires](doc/how-to/inject-faults.md)
 - [How-to: run a counterfactual lab](doc/how-to/run-a-counterfactual-lab.md)
+- [How-to: run the acceptance gate](doc/how-to/run-the-acceptance-gate.md)
 - [Reference: ledger format](doc/reference/formats.md), [contracts](doc/reference/contracts.md), [scenario file](doc/reference/scenario-file.md), [lab file](doc/reference/lab-file.md), [API](doc/reference/api.md)
 - [Explanation: clocks and ordering](doc/explanation/clocks-and-ordering.md), [design decisions](doc/explanation/design-decisions.md)
 - [Troubleshooting](doc/troubleshooting.md), [limits](doc/explanation/limits.md)

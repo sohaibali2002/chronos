@@ -18,6 +18,19 @@ All notable changes to CHRONOS are recorded here. The format follows
 
 ### Added
 
+- **Acceptance gate** — `chronos gate --root DIR [--json] [--manifest FILE]`
+  runs design document section 16.4 as ten criteria (`G-01`..`G-10`) and prints
+  each verdict with the evidence behind it. Exit 5 when any criterion is unmet,
+  1 when the gate itself cannot run. Criteria without evidence are unmet; a
+  criterion never passes on an unobserved property.
+- **Plant confirmation for detection checks** — `G-06` reads the scenario's own
+  evidence and requires that a planted fault changed at least one event before a
+  finding counts, so "nothing detected" on an untouched trace cannot pass.
+- **Gate tests** — 13 tests over the report shape, order and stable codes, the
+  evidence contract, the `machine:`-line counting rule, the Python scan against
+  scratch trees and the provenance manifest's round trip and fingerprint.
+- `doc/how-to/run-the-acceptance-gate.md`; `chronos gate` in the CLI reference
+  and exit-code table.
 - **Counterfactual architecture lab** — `chronos lab FILE --spec FILE` replays one
   trace under several declared variants and classifies each against the baseline:
   `identical`, `timing_only`, `within_tolerance` (passes) or `input_divergence`,
@@ -51,6 +64,18 @@ All notable changes to CHRONOS are recorded here. The format follows
   reproducibility, schedule ordering and a write/read round trip through the
   ledger.
 - `doc/how-to/inject-faults.md` and `doc/reference/scenario-file.md`.
+
+### Fixed
+
+- **The G-06 clock-step plant was a no-op.** The fault targeted position 120 of
+  the strategy stream, which holds one event per `decision_every` and so only
+  about a tenth that many events; the scheduler skipped the fault, changed
+  nothing, and the detection check had nothing to detect. The gate now counts the
+  stream and aims at its middle, and every detection criterion requires its plant
+  to have landed before a finding counts.
+- `doc/benchmarks.md` recorded numbers without naming the machine that produced
+  them. The reference run now carries a `machine:` line, and the page states that
+  only one hardware configuration has been measured, which is why `G-08` is open.
 
 ### Changed
 

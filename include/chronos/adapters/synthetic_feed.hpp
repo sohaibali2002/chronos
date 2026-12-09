@@ -31,6 +31,15 @@
 
 namespace chronos {
 
+/// Logical streams the generator writes to.
+///
+/// Exported because a fault schedule, a gate fixture or a tutorial has to name
+/// the stream it damages, and hard-coding `1` at every call site is how one of
+/// them silently stops matching the generator.
+inline constexpr StreamId kSyntheticVenueStream = 1;
+inline constexpr StreamId kSyntheticStrategyStream = 2;
+inline constexpr StreamId kSyntheticPrivateStream = 3;
+
 /// Generation parameters. All inert fields are deliberately boring defaults;
 /// the interesting ones are opts-in, so a trace is never surprising.
 struct SyntheticConfig {

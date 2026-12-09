@@ -161,6 +161,31 @@ chronos autopsy FILE [--ordering P]
 Latency between causally linked event pairs, reported as `lower`/`upper`
 interval bounds. See [Autopsy a trace's latency](../how-to/autopsy-latency.md).
 
+## `chronos gate`
+
+```text
+chronos gate [--root DIR] [--json] [--manifest FILE]
+```
+
+Runs design document section 16.4 as ten executable criteria against `--root`
+(default: the current directory) and prints one verdict per criterion with the
+evidence it was based on. Exit 0 when all ten are met, 5 when any is unmet, 1
+when the gate itself could not run.
+
+`--root` is what makes the documentation criteria testable on a scratch tree: it
+is the directory the Python scan and the benchmark-document check read, not a
+directory anything is written to.
+
+The gate checks *this build*: the deterministic replay, contract detection and
+lab reproducibility criteria run the same synthetic fixtures the suite uses, in
+memory. It re-measures nothing on a second machine. G-08 reads
+`doc/benchmarks.md` for one `machine:` line per reference run; a number written
+without saying which machine produced it is not evidence, and the criterion says
+so.
+
+Missing evidence is an unmet criterion, never a silent pass. See
+[Run the acceptance gate](../how-to/run-the-acceptance-gate.md).
+
 ## `chronos manifest`
 
 ```text

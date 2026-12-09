@@ -5,6 +5,14 @@ The full, human-readable changelog lives at the repository root in
 
 ## Unreleased
 
+- `chronos gate --root DIR [--json] [--manifest FILE]`: section 16.4 of the
+  design document as ten executable criteria with the evidence behind each
+  verdict. Exit 5 when any criterion is unmet, 1 when the gate itself cannot run.
+  A criterion with no evidence to read is unmet, never a silent pass; `G-06`
+  additionally requires that a planted fault actually changed an event. `G-08`
+  reads one `machine:` line per reference run from `doc/benchmarks.md` and is
+  open until a second hardware configuration is measured. See
+  [Run the acceptance gate](how-to/run-the-acceptance-gate.md).
 - `chronos lab FILE --spec FILE`: one trace replayed under several declared
   variants (ordering, modelled latency, queue model with declared queue-ahead and
   traded volume, price/quantity tolerances), each classified against the baseline
@@ -18,7 +26,8 @@ The full, human-readable changelog lives at the repository root in
   (`drop`, `duplicate`, `delay`, `promote`, `reorder`, `clock_step`,
   `truncate_payload`) with recorded evidence, verified in capture order against
   the scenario's `expect` lines. See [Inject faults](how-to/inject-faults.md).
-- Thirty-eight new tests, bringing the suite to 117.
+- Fifty-one new tests in this cycle (22 lab, 16 scenario, 13 gate), bringing the
+  suite to 130.
 
 ## 0.1.0
 

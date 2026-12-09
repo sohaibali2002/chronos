@@ -43,6 +43,7 @@ number derived from a trace carries the class of evidence it came from
 | Test a different architecture | `chronos lab` | one trace, several variants, semantic verdicts |
 | Measure latency from evidence | `chronos autopsy` | distributions with upper bounds |
 | Record provenance | `chronos manifest` | a diffable, fingerprinted manifest |
+| Prove the v1 criteria hold | `chronos gate` | section 16.4 as ten verdicts with evidence |
 
 ## A worked example in four commands
 
@@ -94,5 +95,7 @@ defect that only one of them can see.
 - [Getting started](getting-started.md) -- build it, run it, in five minutes.
 - [Your first trace](tutorials/first-trace.md) -- the tutorial, end to end.
 - [Why CHRONOS](explanation/evidence-model.md) -- the evidence model, in depth.
+- [Run the acceptance gate](how-to/run-the-acceptance-gate.md) -- section 16.4 as
+  a command, and what an unmet criterion means.
 - [Limits](explanation/limits.md) -- read this before quoting any number this
   tool prints.
