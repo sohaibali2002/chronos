@@ -38,6 +38,7 @@
 #include "chronos/event/payload.hpp"
 #include "chronos/experiment/compare.hpp"
 #include "chronos/gate/gate.hpp"
+#include "chronos/invariance/invariance.hpp"
 #include "chronos/lab/lab.hpp"
 #include "chronos/ledger/segment.hpp"
 #include "chronos/replay/session.hpp"
@@ -291,6 +292,7 @@ void print_usage() {
         "  autopsy FILE [--ordering P]     latency distributions measured from the trace\n"
         "  manifest FILE [--out FILE]      print (or write) the run manifest\n"
         "  gate    [--root DIR] [--manifest FILE]\n"
+        "  invariance FILE [--variants N] [--ordering P]\n"
         "                                  run the section 16.4 acceptance criteria;\n"
         "                                  exit 5 when any criterion is unmet\n"
         "  version                         print version and build information\n"
@@ -1437,6 +1439,95 @@ int cmd_lab(const Args& args) {
 ///   1  the gate itself could not run (an interior invariant failed)
 ///   3  the manifest could not be written
 ///   5  at least one criterion unmet
+int cmd_invariance(const Args& args) {
+    if (args.positional.empty()) {
+        complain("invariance requires a segment path");
+        return kExitUsage;
+    }
+
+    InvarianceOptions options;
+    if (args.has("variants")) {
+        std::uint64_t variants = 0;
+        if (!parse_u64(args.get("variants"), variants) || variants == 0 || variants > 4096) {
+            complain("--variants must be between 1 and 4096");
+            return kExitUsage;
+        }
+        options.variants = static_cast<std::uint32_t>(variants);
+    }
+    if (args.has("ordering")) {
+        OrderingPolicy policy = OrderingPolicy::evidence_only;
+        if (!parse_ordering_policy(args.get("ordering"), policy)) {
+            complain("unknown ordering policy: " + args.get("ordering"));
+            return kExitUsage;
+        }
+        // The invariance run only needs the *preference*; the required causality
+        // is the graph's, not the policy name's. `captured` is not a preference
+        // among legal choices (it is a claim about the file), so it is refused
+        // here rather than silently mapped to another order.
+        if (policy == OrderingPolicy::captured) {
+            complain("--ordering captured makes no ordering choice and cannot be varied");
+            return kExitUsage;
+        }
+        options.tie = policy == OrderingPolicy::conservative ? CausalTieBreak::earliest
+                                                            : CausalTieBreak::evidence;
+    }
+
+    LoadedTrace loaded = load_trace(args.positional.front());
+    if (loaded.status != Status::ok) {
+        complain("cannot read trace: " + std::string(to_string(loaded.status)) + " (" +
+                 loaded.reason + ")");
+        return exit_code_for(loaded.status);
+    }
+
+    ReplaySession session(std::move(loaded.events), loaded.clocks);
+    const auto report = check_invariance(session, options);
+    if (!report.has_value()) {
+        complain("invariance could not run: " + report.error().detail);
+        return exit_code_for(report.error().code);
+    }
+    const InvarianceReport& result = report.value();
+
+    if (args.has("json")) {
+        JsonWriter json;
+        json.begin_object();
+        json.field("command", "invariance");
+        json.field("verdict", to_string(result.verdict));
+        json.field("variants_run", static_cast<std::uint64_t>(result.variants_run));
+        json.field("exhaustive", result.exhaustive);
+        json.field("baseline_decisions", result.baseline_decisions);
+        json.field("divergence_count", static_cast<std::uint64_t>(result.divergences.size()));
+        json.end_object();
+        std::printf("%s\n", json.text().c_str());
+    } else {
+        std::printf("verdict:      %s\n", std::string(to_string(result.verdict)).c_str());
+        std::printf("variants:     %u run%s\n", result.variants_run,
+                    result.exhaustive ? " (the only admissible order)" : "");
+        std::printf("decisions:    %llu under the baseline order\n",
+                    static_cast<unsigned long long>(result.baseline_decisions));
+        for (const Divergence& divergence : result.divergences) {
+            std::printf("  variant %u, decision %llu: %s\n", divergence.variant,
+                        static_cast<unsigned long long>(divergence.ordinal),
+                        divergence.detail.c_str());
+        }
+        if (result.verdict == InvarianceVerdict::invariant && !result.exhaustive) {
+            // Say what was actually checked. "Invariant" over a sample is a
+            // useful finding and a different claim from invariance over all
+            // extensions; the run must not blur the two.
+            std::printf("note:         invariant across the variants tried, not across all "
+                        "admissible orders\n");
+        }
+        if (!result.reason.empty()) {
+            std::printf("reason:       %s\n", result.reason.c_str());
+        }
+    }
+
+    // A divergent decision is not a tool failure: the trace is fine and the
+    // question was answered. Exit 6 keeps it out of "clean" pipelines, which is
+    // where a caller who asked "is this determined?" wants it.
+    if (result.verdict == InvarianceVerdict::blocked) return kExitIndeterminate;
+    return result.verdict == InvarianceVerdict::varies ? kExitIndeterminate : kExitOk;
+}
+
 int cmd_gate(const Args& args) {
     GateConfig config;
     if (args.has("root")) {
@@ -1521,6 +1612,7 @@ int main(int argc, char** argv) {
     if (command == "autopsy") return cmd_autopsy(args);
     if (command == "manifest") return cmd_manifest(args);
     if (command == "gate") return cmd_gate(args);
+    if (command == "invariance") return cmd_invariance(args);
 
     complain("unknown command: " + command);
     print_usage();

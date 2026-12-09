@@ -171,6 +171,38 @@ those five counters and keeps the first 64 examples.
 require_proven_order` makes the first assumed pair end the run with
 `Status::indeterminate` before that event is dispatched.
 
+## `invariance/invariance.hpp`
+
+```cpp
+struct DecisionSignature {      // one decision, as one variant saw it
+  std::uint64_t ordinal, position;
+  StrategyId strategy; Action action; OrderId order;
+  std::int64_t price; std::uint64_t quantity;
+  std::uint64_t inputs_hash;    // the strategy's own claim
+  std::uint64_t inputs_digest;  // FNV-1a over event ids delivered before it
+  std::uint64_t inputs_count;
+  bool operator==(const DecisionSignature&) const = default;
+};
+enum class InvarianceVerdict { invariant, varies, blocked };
+struct InvarianceOptions { std::uint32_t variants{8}; CausalTieBreak tie;
+                           std::uint64_t max_events{0}; };
+struct InvarianceReport { InvarianceVerdict verdict; std::uint32_t variants_run;
+                          bool exhaustive; std::uint64_t baseline_decisions;
+                          std::vector<Divergence> divergences; std::string reason; };
+
+Result<InvarianceReport> check_invariance(const ReplaySession&, const InvarianceOptions&);
+```
+
+Each variant is a legal linear extension produced by `CausalSchedule`: variant 0
+takes the tie-break's choice, variant `k` rotates rank by `(k + position) % width`.
+Decisions are compared on payload, the strategy's `inputs_hash`, the replay's own
+`inputs_digest`/`inputs_count` of events delivered before them, and position; the
+final `MarketState::state_digest()` is compared too.
+
+`exhaustive` is true only when the graph admitted exactly one order. A sampled
+run that finds no divergence is reported as `invariant` with `exhaustive ==
+false`; the caller must not upgrade that to a proof.
+
 ## `state/market.hpp`
 
 ```cpp

@@ -98,6 +98,9 @@ defect that only one of them can see.
   FIX 4.4 order flow, and the honest limits of each mapping.
 - [Require a proven order](how-to/require-proven-order.md) -- see how much of a
   replay's order was proved, and refuse the run when it was assumed.
+- [Check decision invariance](how-to/check-decision-invariance.md) -- replay the
+  trace under several legal orders and find out whether the decisions were a
+  property of the evidence or of the order.
 - [Why CHRONOS](explanation/evidence-model.md) -- the evidence model, in depth.
 - [Run the acceptance gate](how-to/run-the-acceptance-gate.md) -- section 16.4 as
   a command, and what an unmet criterion means.

@@ -244,6 +244,34 @@ chronos autopsy FILE [--ordering P]
 Latency between causally linked event pairs, reported as `lower`/`upper`
 interval bounds. See [Autopsy a trace's latency](../how-to/autopsy-latency.md).
 
+## `chronos invariance`
+
+```text
+chronos invariance FILE [--variants N] [--ordering P] [--json]
+```
+
+Replays the trace under several admissible orderings and compares the decisions
+each produces. `--variants` (default 8, maximum 4096) includes the baseline;
+variant `k` takes the `(k + position) % width`-th legal choice at each step, so
+the sample is deterministic. `--ordering evidence|conservative` picks the tie
+break; `captured` is refused because the file's own order is not a preference
+among legal choices.
+
+Output:
+
+```text
+verdict:      varies
+variants:     3 run
+decisions:    5 under the baseline order
+  variant 1, decision 0: inputs_count differs (40 vs 0 events seen)
+```
+
+Exit 0 when every variant agrees, 6 when any variant diverges (`--json` exports
+`verdict`, `variants_run`, `exhaustive`, `baseline_decisions`,
+`divergence_count`). An agreeing sample prints a `note:` that it is a sample
+unless the graph admitted exactly one order, which the report marks
+`(the only admissible order)`.
+
 ## `chronos gate`
 
 ```text

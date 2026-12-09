@@ -18,6 +18,25 @@ All notable changes to CHRONOS are recorded here. The format follows
 
 ### Added
 
+- **`invariance/invariance.hpp` — do the decisions depend on the order?**
+  `check_invariance()` replays a session under several admissible orderings and
+  compares the decisions each produced. `chronos invariance FILE [--variants N]`
+  prints the verdict, the variants run, the baseline decision count and one line
+  per divergent variant; exit 6 when any variant diverges, 0 when all agree.
+  - Variants are legal linear extensions from the same incremental scheduler:
+    variant 0 takes the tie-break's choice, variant `k` rotates rank by
+    `(k + position) % width`. The sample is deterministic; it is *not*
+    exhaustive unless the graph admits one order, which the report marks.
+  - A decision signature covers payload, the strategy's own `inputs_hash`, the
+    replay's `inputs_digest`/`inputs_count` of events delivered before it, and
+    its dispatch position, so a decision reached with a larger visible book is a
+    divergence. Final state digests are compared as well.
+  - `--variants 1` cannot find a divergence, and the output says so instead of
+    claiming invariance.
+  - 4 new tests (suite total 196): the single-order chain (invariant and
+    exhaustive), a decision concurrent with its inputs (varies, with the
+    `inputs_count` reason), the honest labelling of a one-variant sample, and
+    determinism of variant generation.
 - **Tie accounting — why a choice went the way it did.**
   `CausalSchedule::last_basis()` classifies each delivery: `only_choice` (one
   legal event), `proven_edge` (an edge decided, others were legal),

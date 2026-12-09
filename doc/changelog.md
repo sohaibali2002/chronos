@@ -5,6 +5,14 @@ The full, human-readable changelog lives at the repository root in
 
 ## Unreleased
 
+- `invariance/invariance.hpp` and `chronos invariance FILE [--variants N]`:
+  replay a trace under several admissible orderings and compare decisions.
+  Variants are legal linear extensions (deterministic rotation of the ready-set
+  rank); decisions are compared on payload, the strategy's `inputs_hash`, the
+  replay's `inputs_digest`/`inputs_count` and dispatch position, plus the final
+  state digest. Exit 6 on divergence, 0 on agreement; a non-exhaustive sample
+  says it is a sample (4 new tests, suite total 196); see
+  [Check decision invariance](how-to/check-decision-invariance.md).
 - Tie accounting: `CausalSchedule::last_basis()` names the reason for each
   delivery (`only_choice`, `proven_edge`, `primary_stamp`, `secondary_stamp`,
   `lower_id`), `last_runner_up()` names the event that lost, and
