@@ -1,10 +1,9 @@
 BUILD_DIR ?= build
 CMAKE ?= cmake
 CTEST ?= ctest
-PYTHON ?= python3
 JOBS ?= 4
 
-.PHONY: all configure build test bench docs links check clean
+.PHONY: all configure build test bench check clean
 
 all: build
 
@@ -22,13 +21,7 @@ test: build
 bench: build
 	./$(BUILD_DIR)/chronos_bench
 
-docs:
-	mkdocs build --strict
-
-links:
-	$(PYTHON) scripts/check_links.py
-
-check: test links docs
+check: test
 
 clean:
-	rm -rf $(BUILD_DIR) site
+	rm -rf $(BUILD_DIR)

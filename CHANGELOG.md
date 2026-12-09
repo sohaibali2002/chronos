@@ -6,8 +6,34 @@ All notable changes to CHRONOS are recorded here. The format follows
 
 ## [Unreleased]
 
+### Removed
+
+- **All Python from the repository.** The earlier `chronofence` prototype
+  (`src/chronofence/`, `docs/`, `tools/`), its `pyproject.toml`, its pytest suite
+  and its example script are gone, superseded by the C++ implementation.
+- **Python documentation tooling.** `mkdocs.yml`, `requirements-docs.txt`,
+  `scripts/check_links.py` and the generated `site/` tree were removed, along
+  with the `docs` and `links` make targets and the CI `docs` job. The
+  documentation under `doc/` is unchanged and now read as plain Markdown.
+
 ### Added
 
+- **Counterfactual architecture lab** — `chronos lab FILE --spec FILE` replays one
+  trace under several declared variants and classifies each against the baseline:
+  `identical`, `timing_only`, `within_tolerance` (passes) or `input_divergence`,
+  `decision_divergence`, `confounded`, `cardinality_divergence` (failures). Exit 5
+  when a variant does not preserve semantics, so it works as an architecture gate.
+- **Lab variants** — each variant declares a replay ordering, a modelled latency,
+  a queue model with declared queue-ahead and traded volume, and price/quantity
+  tolerances. `ordering` is the only axis that can change which decisions a replay
+  reaches; the rest feed the execution twin and can only move the modelled fill.
+- **Experiment manifest** — `--manifest FILE` writes the trace fingerprint, the
+  code version and every assumption each variant was given, on the same manifest
+  machinery as the other commands.
+- **22 new tests** covering the lab parser's rejections, the pass/fail rule, the
+  queue and latency axes reaching the twin, per-variant independence, determinism
+  and the manifest keys.
+- `doc/how-to/run-a-counterfactual-lab.md` and `doc/reference/lab-file.md`.
 - **Fault injection** — `chronos scenario BASE --spec FILE --out FILE` applies a
   schedule of deterministic faults to a trace and writes the damaged copy as a
   new segment. Seven kinds: `drop`, `duplicate`, `delay`, `promote`, `reorder`,

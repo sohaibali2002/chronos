@@ -10,7 +10,7 @@ not on the text of the message.
 | 2 | `usage` | The command line was wrong: unknown command, missing `--out`, unparseable number, unknown `--ordering`, or `--allow` naming a violation code. |
 | 3 | `io_error` | A file could not be opened, created or read. |
 | 4 | `corrupt_data` | The trace exists but cannot be read faithfully: bad magic, CRC mismatch, truncated block, missing footer, or an unsupported format version. |
-| 5 | `violation` | The trace read fine and at least one contract was violated. |
+| 5 | `violation` | The trace read fine and at least one contract was violated, or a `chronos lab` variant did not preserve the baseline's semantics. |
 | 6 | `indeterminate` | The order of events could not be established: the causal graph contains a cycle, or a required clock is uncalibrated. |
 
 Two distinctions matter in practice:

@@ -166,6 +166,37 @@ class ExecutionTwin { /* combine models, tag every fill with an OutcomeClass */ 
 Every simulated fill is labelled `modelled` and never re-enters verification as
 evidence.
 
+## `lab/lab.hpp`
+
+```cpp
+struct VariantSpec { std::string name; OrderingPolicy ordering; Nanoseconds latency;
+                     LabQueueModel queue; std::uint64_t twin_seed;
+                     std::uint64_t queue_ahead, traded;
+                     std::int64_t price_tolerance; std::uint64_t quantity_tolerance; };
+struct LabSpec     { std::string name; std::uint64_t seed; std::vector<VariantSpec> variants; };
+enum class LabVerdict { identical, timing_only, within_tolerance, input_divergence,
+                        decision_divergence, confounded, cardinality_divergence };
+
+Result<LabSpec>   parse_lab(std::string_view text);
+Result<LabSpec>   load_lab(const std::filesystem::path& path);
+Result<LabReport> run_lab(const std::vector<EventRecord>&, const ClockDomainRegistry&,
+                          const LabSpec& spec);
+std::string render_lab_report(const LabReport&);
+Manifest    lab_manifest(const LabReport&);
+bool        preserves_semantics(LabVerdict) noexcept;   // identical, timing_only, within_tolerance
+```
+
+`variants.front()` is the baseline. `ordering` is the only directive that can
+change which decisions a replay reaches; `latency`, `queue`, `queue_ahead` and
+`traded` feed the twin and change only the modelled fill. `run_lab` builds a
+fresh `ExecutionTwin` per variant, so a variant's fills do not depend on which
+variants were declared before it. The trace is taken by const reference and never
+modified.
+
+`parse_lab` is bounded (`kMaxLabVariants` 16, `kMaxLabBytes` 64 KiB,
+`kMaxLabLineBytes` 512) and reports every failure as
+`Status::invalid_argument` with the 1-based line number in the detail.
+
 ## `profiling/histogram.hpp`
 
 ```cpp

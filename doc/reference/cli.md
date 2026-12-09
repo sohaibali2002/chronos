@@ -108,6 +108,50 @@ label, so a damaged trace is identifiable as manufactured from `inspect` alone.
 See [Inject faults](../how-to/inject-faults.md) and the
 [scenario file reference](scenario-file.md).
 
+## `chronos lab`
+
+```text
+chronos lab FILE --spec FILE [--json] [--manifest FILE]
+```
+
+Replays one trace under every variant declared in the lab file and classifies
+each result against the first variant, which is the baseline. Also models
+execution for each variant's ordered decisions, using that variant's declared
+latency and queue assumptions.
+
+Exit 0 when every variant preserves semantics, 5 when one does not, 2 for a
+rejected lab file (the message names the line), 3 when the trace or the manifest
+could not be read or written.
+
+Written output:
+
+```text
+lab: queue-sensitivity
+trace: df960542364aa3a0 (410 events)
+  baseline             identical
+    ordering evidence_only, latency 0 ns, queue price_time, queue_ahead 0, traded 0
+    decisions 10, modelled orders 2, filled 0/20 (modelled:price_time+fixed)
+    identical to baseline
+  pessimistic          identical
+    ordering evidence_only, latency 0 ns, queue pessimistic, queue_ahead 200, traded 2000
+    decisions 10, modelled orders 2, filled 20/20 (modelled:pessimistic+fixed)
+    identical to baseline
+verdict: 3 of 3 variant(s) preserve semantics
+```
+
+Two things in that excerpt are worth reading carefully. `filled 0/20` on the
+baseline is correct rather than broken: the baseline declares no traded volume,
+so its assumed tape is empty and nothing can fill. And `identical` is the
+verdict because every variant took the same decisions in the same order with the
+same values — the model changed, the strategy did not.
+
+With `--json`, the object carries `command`, `lab`, `trace_fingerprint`,
+`trace_events`, `semantics_preserved`, and a `variants` array whose entries hold
+every declared assumption alongside the verdict and the execution totals.
+
+See [Run a counterfactual lab](../how-to/run-a-counterfactual-lab.md) and the
+[lab file reference](lab-file.md).
+
 ## `chronos autopsy`
 
 ```text

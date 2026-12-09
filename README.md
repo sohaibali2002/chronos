@@ -27,7 +27,7 @@ machines; anyone who has been burned by a backtest that could not be reproduced.
 - A C++20 compiler (GCC 11+, Clang 14+)
 - CMake ≥ 3.20 and Ninja (or any CMake generator)
 - No third-party libraries: the core is dependency-free
-- Python ≥ 3.8 only for the documentation site and the link checker
+- No Python anywhere in the build, the tests or CI
 
 ## Build
 
@@ -42,9 +42,7 @@ Warnings are errors (`-Wall -Wextra -Wpedantic -Wshadow -Wconversion
 ```bash
 make test     # configure, build, ctest
 make bench    # micro-benchmarks
-make docs     # strict MkDocs build
-make links    # relative-link and anchor check
-make check    # test + links + docs
+make check    # what CI runs (test)
 ```
 
 ## First success in five minutes
@@ -93,6 +91,35 @@ Re-run the same command with `--ordering evidence_only` and it exits 0: the
 trace is fine, the *capture order* contained lookahead. That distinction is the
 heart of the tool.
 
+## Counterfactual lab
+
+Replay one trace under several declared architectures and classify the
+differences by cause instead of counting them:
+
+```text
+$ chronos lab demo.chronos --spec queue-sensitivity.lab
+lab: queue-sensitivity
+trace: 0381e442419328db (634 events)
+  baseline             identical
+    ordering evidence_only, latency 0 ns, queue price_time, queue_ahead 0, traded 0
+    decisions 15, modelled orders 7, filled 0/70 (modelled:price_time+fixed)
+    identical to baseline
+  pessimistic          identical
+    ordering evidence_only, latency 0 ns, queue pessimistic, queue_ahead 200, traded 2000
+    decisions 15, modelled orders 7, filled 70/70 (modelled:pessimistic+fixed)
+    identical to baseline
+  fast                 identical
+    ordering evidence_only, latency 250000 ns, queue price_time, queue_ahead 0, traded 2000
+    decisions 15, modelled orders 7, filled 70/70 (modelled:price_time+fixed)
+    identical to baseline
+verdict: 3 of 3 variant(s) preserve semantics
+```
+
+`ordering` variants can change what the strategy saw; `latency` and `queue`
+variants can only change the modelled fill attached to identical decisions, and
+the report keeps that distinction visible. Exit code `5` when a variant fails to
+preserve semantics. See [Run a counterfactual lab](doc/how-to/run-a-counterfactual-lab.md).
+
 ## Configuration
 
 Everything is a command-line flag; there is no config file and no environment
@@ -138,11 +165,13 @@ The full list, with the contracts behind exit 5, is in
 
 ## Documentation
 
-The full documentation site builds from `doc/`:
+The documentation is plain Markdown under `doc/`, readable on GitHub or in any
+editor — no site generator, no build step:
 
 - [Getting started](doc/getting-started.md)
 - [How-to: inject faults and prove a contract fires](doc/how-to/inject-faults.md)
-- [Reference: ledger format](doc/reference/formats.md), [contracts](doc/reference/contracts.md), [scenario file](doc/reference/scenario-file.md), [API](doc/reference/api.md)
+- [How-to: run a counterfactual lab](doc/how-to/run-a-counterfactual-lab.md)
+- [Reference: ledger format](doc/reference/formats.md), [contracts](doc/reference/contracts.md), [scenario file](doc/reference/scenario-file.md), [lab file](doc/reference/lab-file.md), [API](doc/reference/api.md)
 - [Explanation: clocks and ordering](doc/explanation/clocks-and-ordering.md), [design decisions](doc/explanation/design-decisions.md)
 - [Troubleshooting](doc/troubleshooting.md), [limits](doc/explanation/limits.md)
 
@@ -154,8 +183,9 @@ memory. Checksums detect accidental damage, not tampering. The `long double`
 clock fallback for compilers without `__int128` compiles but is untested on
 MSVC. Read [Limits](doc/explanation/limits.md) before quoting a result.
 
-The earlier Python package under `src/chronofence/` and its `docs/` tree are
-superseded by this C++ implementation and are left in place, untouched.
+This repository is C++ only. An earlier Python prototype of the same idea, and
+the Python tooling around the docs, were removed in favour of this
+implementation.
 
 ## Licence
 

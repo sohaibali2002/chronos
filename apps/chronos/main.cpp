@@ -1,6 +1,6 @@
 // apps/chronos/main.cpp -- the `chronos` command-line tool.
 //
-// One binary, nine subcommands, stable exit codes. The CLI is intentionally
+// One binary, ten subcommands, stable exit codes. The CLI is intentionally
 // thin: every command is a short orchestration of library calls, so that
 // anything the tool can do, an embedding application can do through the same
 // public headers (see doc/reference/api.md).
@@ -34,6 +34,7 @@
 #include "chronos/core/manifest.hpp"
 #include "chronos/event/payload.hpp"
 #include "chronos/experiment/compare.hpp"
+#include "chronos/lab/lab.hpp"
 #include "chronos/ledger/segment.hpp"
 #include "chronos/replay/session.hpp"
 #include "chronos/state/market.hpp"
@@ -275,6 +276,9 @@ void print_usage() {
         "  scenario BASE --spec FILE --out FILE\n"
         "                                  inject a fault schedule; verify exit 5 when an\n"
         "                                  expected contract does not fire\n"
+        "  lab     FILE --spec FILE [--manifest FILE]\n"
+        "                                  replay one trace under several declared\n"
+        "                                  variants; exit 5 when a variant diverges\n"
         "  autopsy FILE [--ordering P]     latency distributions measured from the trace\n"
         "  manifest FILE [--out FILE]      print (or write) the run manifest\n"
         "  version                         print version and build information\n"
@@ -1082,6 +1086,102 @@ int cmd_manifest(const Args& args) {
     return kExitOk;
 }
 
+int cmd_lab(const Args& args) {
+    if (args.positional.empty()) {
+        complain("lab requires a segment path");
+        return kExitUsage;
+    }
+    if (!args.has("spec")) {
+        complain("lab requires --spec FILE");
+        return kExitUsage;
+    }
+
+    const auto spec = load_lab(args.get("spec"));
+    if (!spec.has_value()) {
+        complain("cannot read lab spec: " + spec.error().detail);
+        return exit_code_for(spec.error().code);
+    }
+
+    // The trace is loaded once and shared by every variant: the lab's whole
+    // claim is that all architectures saw the same evidence, so re-reading the
+    // file per variant would weaken that claim for no gain.
+    LoadedTrace loaded = load_trace(args.positional.front());
+    if (loaded.status != Status::ok) {
+        complain("cannot read trace: " + std::string(to_string(loaded.status)) + " (" +
+                 loaded.reason + ")");
+        return exit_code_for(loaded.status);
+    }
+
+    const auto report = run_lab(loaded.events, loaded.clocks, spec.value());
+    if (!report.has_value()) {
+        complain("lab run failed: " + report.error().detail);
+        return exit_code_for(report.error().code);
+    }
+
+    // The manifest is written before the verdict is returned, so a failed
+    // experiment still leaves the record that says what was assumed.
+    Manifest manifest;
+    if (args.has("manifest")) {
+        manifest = lab_manifest(report.value());
+        const Status written = manifest.write(args.get("manifest"));
+        if (written != Status::ok) {
+            complain("cannot write manifest to " + args.get("manifest"));
+            return kExitIo;
+        }
+    }
+
+    if (args.has("json")) {
+        JsonWriter json;
+        json.begin_object();
+        json.field("command", "lab");
+        json.field("lab", report.value().lab_name);
+        json.field("trace_fingerprint", report.value().trace_fingerprint);
+        json.field("trace_events", report.value().trace_events);
+        json.field("semantics_preserved", report.value().semantics_preserved);
+        json.key("variants");
+        json.begin_array();
+        for (const VariantOutcome& outcome : report.value().variants) {
+            json.begin_object();
+            json.field("name", outcome.spec.name);
+            json.field("ordering", to_string(outcome.spec.ordering));
+            json.field("latency_ns", outcome.spec.latency);
+            json.field("queue", to_string(outcome.spec.queue));
+            json.field("queue_ahead", outcome.spec.queue_ahead);
+            json.field("traded", outcome.spec.traded);
+            json.field("price_tolerance", outcome.spec.price_tolerance);
+            json.field("quantity_tolerance", outcome.spec.quantity_tolerance);
+            json.field("verdict", to_string(outcome.verdict));
+            json.field("preserves_semantics", preserves_semantics(outcome.verdict));
+            json.field("decisions", static_cast<std::uint64_t>(outcome.run.decisions.size()));
+            json.field("differing_decisions", outcome.differing_decisions);
+            json.field("timing_differences", outcome.timing_differences);
+            json.field("orders", outcome.execution.orders);
+            json.field("filled", outcome.execution.filled);
+            json.field("requested", outcome.execution.requested);
+            json.field("unfilled", outcome.execution.unfilled);
+            json.field("execution_label", outcome.execution.label);
+            json.field("note", outcome.note);
+            json.end_object();
+        }
+        json.end_array();
+        if (args.has("manifest")) {
+            json.field("manifest_fingerprint", manifest.fingerprint());
+        }
+        json.end_object();
+        std::printf("%s\n", json.text().c_str());
+        return report.value().semantics_preserved ? kExitOk : kExitViolation;
+    }
+
+    std::printf("%s", render_lab_report(report.value()).c_str());
+    if (args.has("manifest")) {
+        std::printf("manifest: %s (fingerprint %s)\n", args.get("manifest").c_str(),
+                    manifest.fingerprint().c_str());
+    }
+    // A divergent variant is the failure the operator asked to test for, so it
+    // uses the violation exit code rather than a plain non-zero one.
+    return report.value().semantics_preserved ? kExitOk : kExitViolation;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -1103,6 +1203,7 @@ int main(int argc, char** argv) {
     if (command == "verify") return cmd_verify(args);
     if (command == "compare") return cmd_compare(args);
     if (command == "scenario") return cmd_scenario(args);
+    if (command == "lab") return cmd_lab(args);
     if (command == "autopsy") return cmd_autopsy(args);
     if (command == "manifest") return cmd_manifest(args);
 

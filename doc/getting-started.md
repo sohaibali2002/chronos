@@ -38,7 +38,7 @@ With `make` the same build is wrapped:
 ```console
 $ make build     # configure + compile
 $ make test      # ctest
-$ make docs      # strict MkDocs build
+$ make bench     # micro-benchmarks
 $ make check     # everything CI runs
 ```
 

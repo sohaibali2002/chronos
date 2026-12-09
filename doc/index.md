@@ -40,6 +40,7 @@ number derived from a trace carries the class of evidence it came from
 | Replay deterministically | `chronos replay` | final state and knowledge fingerprints |
 | Check temporal contracts | `chronos verify` | named findings with severities |
 | Compare two runs | `chronos compare` | why they differ, attributed |
+| Test a different architecture | `chronos lab` | one trace, several variants, semantic verdicts |
 | Measure latency from evidence | `chronos autopsy` | distributions with upper bounds |
 | Record provenance | `chronos manifest` | a diffable, fingerprinted manifest |
 
