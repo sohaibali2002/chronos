@@ -599,10 +599,11 @@ int cmd_inspect(const Args& args) {
         }
     }
 
-    auto graph = build_trace_graph(loaded.events);
+    auto graph = build_dependency_graph(loaded.events);
     std::vector<EventId> cycle;
     const bool graph_ok = graph.has_value();
-    const bool acyclic = graph_ok && graph.value().find_cycle(cycle) == Status::ok;
+    const bool acyclic = graph_ok && graph.value().graph.find_cycle(cycle) == Status::ok;
+    const DependencyReport* deps = graph_ok ? &graph.value().report : nullptr;
 
     if (args.has("json")) {
         JsonWriter json;
@@ -625,7 +626,17 @@ int cmd_inspect(const Args& args) {
             json.field("span_end_ns", span.latest_ns);
         }
         json.field("graph_acyclic", acyclic);
-        json.field("graph_edges", static_cast<std::uint64_t>(graph_ok ? graph.value().edge_count() : 0));
+        json.field("graph_edges",
+                   static_cast<std::uint64_t>(graph_ok ? graph.value().graph.edge_count() : 0));
+        // The dependency account: how much of the graph each kind of evidence
+        // proves, and every defect that kept a provable edge out. Zeroed when
+        // construction failed, since nothing was proven in that case.
+        json.field("sequence_edges", deps ? deps->sequence_edges : 0);
+        json.field("semantic_edges", deps ? deps->semantic_edges : 0);
+        json.field("missing_origins", deps ? deps->missing_origins : 0);
+        json.field("duplicate_submissions", deps ? deps->duplicate_submissions : 0);
+        json.field("duplicate_sequences", deps ? deps->duplicate_sequences : 0);
+        json.field("dependency_defects_truncated", deps ? deps->defects_truncated : false);
         json.key("schemas");
         json.begin_object();
         for (const auto& [schema, count] : schema_counts) {
@@ -678,8 +689,20 @@ int cmd_inspect(const Args& args) {
     std::printf("proof graph:  %s", graph_ok ? (acyclic ? "acyclic" : "CYCLE") : "unavailable");
     if (graph_ok) {
         std::printf(", %llu edges over %llu nodes\n",
-                    static_cast<unsigned long long>(graph.value().edge_count()),
-                    static_cast<unsigned long long>(graph.value().node_count()));
+                    static_cast<unsigned long long>(graph.value().graph.edge_count()),
+                    static_cast<unsigned long long>(graph.value().graph.node_count()));
+        // Two lines rather than one long one: the reader wants to know both
+        // "how much is proven" and "what could not be", and mixing them into a
+        // single sentence makes the second half easy to skip.
+        std::printf("dependencies: %llu from sequence numbers, %llu from order references\n",
+                    static_cast<unsigned long long>(deps->sequence_edges),
+                    static_cast<unsigned long long>(deps->semantic_edges));
+        std::printf("defects:      %llu missing order origins, %llu duplicate submissions, "
+                    "%llu duplicate sequence numbers%s\n",
+                    static_cast<unsigned long long>(deps->missing_origins),
+                    static_cast<unsigned long long>(deps->duplicate_submissions),
+                    static_cast<unsigned long long>(deps->duplicate_sequences),
+                    deps->defects_truncated ? " (examples truncated)" : "");
     } else {
         std::printf("\n");
     }

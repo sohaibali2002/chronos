@@ -31,6 +31,8 @@ clock domains: 2
   [1] strategy-tsc     resolution 1 ns, floor 150 ns, calibrations 1
 streams:      3, sequence holes: 0 (0 messages missing)
 proof graph:  acyclic, 520 edges over 512 nodes
+dependencies: 509 from sequence numbers, 11 from order references
+defects:      0 missing order origins, 0 duplicate submissions, 0 duplicate sequence numbers
 schemas:
   1      90
   2      292

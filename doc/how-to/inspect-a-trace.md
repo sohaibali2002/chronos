@@ -49,6 +49,8 @@ reported as missing *messages*, not missing runs, because "one hole of 200" and
 
 ```text
 proof graph:  acyclic, 592 edges over 609 nodes
+dependencies: 580 from sequence numbers, 12 from order references
+defects:      0 missing order origins, 0 duplicate submissions, 0 duplicate sequence numbers
 ```
 
 The graph contains sequence adjacencies and semantic references (a fill refers
@@ -56,6 +58,19 @@ to its submission). `acyclic` means no set of claims contradicts another. A
 `CYCLE` verdict means the trace is self-contradictory -- bad calibration, a
 parser bug, or a producer that reuses sequence numbers -- and replay will refuse
 to run.
+
+The two lines below the graph say *how much* is proven and *what could not be*:
+
+- `dependencies` splits the 592 edges by the evidence that justifies them. A
+  sequence edge needs no interpretation (the producer numbered it), so it is
+  cheap and plentiful; an order reference needs a decoded payload and a matching
+  submission, so it is rare and valuable.
+- `defects` counts the edges that could not be proven. A missing origin means an
+  ack or fill names an order submitted before the capture began -- legitimate,
+  but the reference then has no proven cause. A duplicate sequence number or a
+  reused order id is a producer or strategy fault. None of them stop the replay;
+  all of them weaken what the replay can claim, which is why they are printed
+  rather than hidden.
 
 **5. What is in it?**
 

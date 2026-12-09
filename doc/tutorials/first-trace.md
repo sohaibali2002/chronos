@@ -52,6 +52,8 @@ clock domains: 2
   [1] strategy-tsc     resolution 1 ns, floor 150 ns, calibrations 1
 streams:      3, sequence holes: 26 (26 messages missing)
 proof graph:  acyclic, 592 edges over 609 nodes
+dependencies: 580 from sequence numbers, 12 from order references
+defects:      0 missing order origins, 0 duplicate submissions, 0 duplicate sequence numbers
 schemas:
   1      108
   2      343
@@ -72,9 +74,16 @@ Read this as a summary of the evidence, not of a market:
 - **26 sequence holes**: the planted gaps, counted as missing messages rather
   than as events that looked wrong. The number is a property of the trace, not
   of the order you read it in (see [step 5](#5-the-same-trace-two-orderings)).
-- **a proof graph** with 592 edges over 609 nodes: sequence adjacency plus
-  semantic links such as "this fill refers to that submission". Acyclic, which
-  means the evidence does not contradict itself.
+- **a proof graph** with 592 edges over 609 nodes: 580 sequence adjacencies
+  inside the three streams and 12 semantic links such as "this fill refers to
+  that submission". Acyclic, which means the evidence does not contradict
+  itself. Every edge was asserted by the trace; nothing was inferred from
+  timestamps.
+- **no dependency defects**: no fill or ack names an order this trace never
+  submitted, no order id was submitted twice, and no two events claim the same
+  sequence number. A trace that broke any of those would say so here, because
+  the graph would then be weaker than the data and the replay could no longer
+  claim it delivered every cause before its effect.
 
 ## 3. Replay it
 

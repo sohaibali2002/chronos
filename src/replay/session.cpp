@@ -38,91 +38,14 @@ bool parse_ordering_policy(std::string_view name, OrderingPolicy& out) noexcept 
 }
 
 Result<CausalGraph> build_trace_graph(const std::vector<EventRecord>& trace) {
-    CausalGraph graph;
-    for (const EventRecord& record : trace) {
-        graph.add_node(record.id(), record.interval());
-    }
-
-    // Per-stream sequence index: id of the event that carried sequence n.
-    std::unordered_map<StreamId, std::unordered_map<std::uint64_t, EventId>> sequences;
-    // Order id -> the event that first referenced it (a submission).
-    std::unordered_map<OrderId, EventId> order_origin;
-
-    for (const EventRecord& record : trace) {
-        const EventHeader& header = record.header();
-
-        // 1. Producer-sequence edges: n -> n+1 within a stream is proof.
-        if (header.source_sequence != kNoSequence) {
-            auto& stream = sequences[header.stream];
-            const auto previous = stream.find(header.source_sequence - 1);
-            if (previous != stream.end()) {
-                // Sequence edges can only ever point forward in arrival order, so
-                // they cannot close a cycle. Checking each one with a DFS would
-                // make construction O(V*E) -- 250 ms for a 100k-event trace.
-                // One cycle check over the finished graph is both cheaper and
-                // equivalent.
-                const Status added = graph.add_edge(previous->second, header.id);
-                if (added != Status::ok) return Error{added, "sequence edge rejected"};
-            }
-            stream[header.source_sequence] = header.id;
-        }
-
-        // 2. Semantic edges: an ack/fill/cancel refers to the order that
-        //    created it. Decode failures are not fatal here -- the verifier
-        //    reports them -- but they do mean no edge is inferred.
-        // Only schemas that reference an order can contribute a semantic edge;
-        // skipping the decoder for everything else is a large win on traces
-        // dominated by market data.
-        const bool may_reference_order =
-            header.schema == SchemaId::order_new || header.schema == SchemaId::order_ack ||
-            header.schema == SchemaId::order_fill || header.schema == SchemaId::order_cancel ||
-            header.schema == SchemaId::order_cancel_ack;
-        if (!may_reference_order) continue;
-
-        const auto payload = decode_payload(header.schema, record.payload());
-        if (!payload.has_value()) continue;
-
-        if (const auto* order = std::get_if<OrderNew>(&payload.value())) {
-            order_origin[order->order] = header.id;
-            continue;
-        }
-
-        OrderId referenced = 0;
-        bool has_reference = false;
-        if (const auto* ack = std::get_if<OrderAck>(&payload.value())) {
-            referenced = ack->order;
-            has_reference = true;
-        } else if (const auto* fill = std::get_if<OrderFill>(&payload.value())) {
-            referenced = fill->order;
-            has_reference = true;
-        } else if (const auto* cancel = std::get_if<OrderCancel>(&payload.value())) {
-            referenced = cancel->order;
-            has_reference = true;
-        } else if (const auto* cancel_ack = std::get_if<OrderCancelAck>(&payload.value())) {
-            referenced = cancel_ack->order;
-            has_reference = true;
-        }
-
-        if (has_reference) {
-            const auto origin = order_origin.find(referenced);
-            if (origin != order_origin.end()) {
-                // Semantic edges can point backwards in capture order (an ack
-                // may arrive after later market data), so these *are* checked.
-                const Status added = graph.add_edge_checked(origin->second, header.id);
-                if (added == Status::cycle_detected) {
-                    return Error{added, "semantic evidence contradicts itself"};
-                }
-            }
-        }
-    }
-
-    // One pass over the finished graph. Sequence edges are acyclic by
-    // construction, so a cycle here can only come from semantic evidence.
-    std::vector<EventId> cycle;
-    if (graph.find_cycle(cycle) == Status::cycle_detected) {
-        return Error{Status::cycle_detected, "causal evidence contains a cycle"};
-    }
-    return graph;
+    // The construction itself lives in causal/dependencies.cpp, which documents
+    // and implements the two-pass build. This function is the graph-only view
+    // kept for callers that do not need the defect report (the CLI's `inspect`
+    // and the acceptance gate); ReplaySession calls the full builder so it can
+    // expose the report alongside the graph.
+    auto built = build_dependency_graph(trace);
+    if (!built.has_value()) return built.error();
+    return std::move(built).value().graph;
 }
 
 ReplaySession::ReplaySession(std::vector<EventRecord> trace, ClockDomainRegistry clocks)
@@ -130,12 +53,24 @@ ReplaySession::ReplaySession(std::vector<EventRecord> trace, ClockDomainRegistry
 
 void ReplaySession::build_graph() const {
     if (graph_.has_value() || graph_status_ != Status::ok) return;
-    auto built = build_trace_graph(trace_);
+    // The full builder is used here (rather than the graph-only wrapper) so the
+    // defect report stays attached to the session: `inspect` prints it, and the
+    // gate's provenance criteria can require that probes had no missing origins.
+    auto built = build_dependency_graph(trace_);
     if (!built.has_value()) {
         graph_status_ = built.error().code;
         return;
     }
-    graph_ = std::move(built).value();
+    dependency_report_ = built.value().report;
+    graph_ = std::move(built).value().graph;
+}
+
+const DependencyReport& ReplaySession::dependency_report() const {
+    // Building on demand keeps the "graph is built on first access" contract
+    // for this accessor too; after a failed build the report is the empty one,
+    // which is correct -- nothing was built, so nothing was proven.
+    build_graph();
+    return dependency_report_;
 }
 
 const CausalGraph& ReplaySession::graph() const {

@@ -29,7 +29,7 @@ Targets produced:
 | --- | --- |
 | `chronos` | static library, everything except the entry points |
 | `chronos_cli` | the `chronos` tool (installed as `build/chronos`) |
-| `chronos_tests` | the test suite (175 tests) |
+| `chronos_tests` | the test suite (183 tests) |
 | `chronos_example` | a complete embedding example |
 | `chronos_bench` | micro-benchmarks, only with `-DCHRONOS_BUILD_BENCH=ON` |
 
@@ -70,6 +70,8 @@ clock domains: 2
   [1] strategy-tsc     resolution 1 ns, floor 150 ns, calibrations 1
 streams:      3, sequence holes: 0 (0 messages missing)
 proof graph:  acyclic, 643 edges over 634 nodes
+dependencies: 631 from sequence numbers, 12 from order references
+defects:      0 missing order origins, 0 duplicate submissions, 0 duplicate sequence numbers
 schemas:
   1      114
   ...

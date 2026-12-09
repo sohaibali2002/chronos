@@ -18,6 +18,27 @@ All notable changes to CHRONOS are recorded here. The format follows
 
 ### Added
 
+- **`causal/dependencies.hpp` — proven dependencies, built in two passes.**
+  `build_dependency_graph()` indexes the trace (event ids, `(stream, sequence)`,
+  order submissions) before emitting any edge, so a reference to an order that
+  the recorder wrote down *later* in capture order still gets its edge. The
+  single-pass builder it replaces lost every such edge, which left the scheduler
+  free to deliver an acknowledgement before the order it acknowledged.
+  - `DependencyReport` splits edges by evidence (`sequence_edges`,
+    `semantic_edges`) and counts what could not be proven: `missing_origins`,
+    `duplicate_submissions`, `duplicate_sequences`, `sequence_holes`. Examples
+    are retained up to 256, with the counters exact beyond that.
+  - A gap in a stream's numbering now provably breaks the chain; the previous
+    builder also did this, but silently. It is now counted and reported.
+  - A repeated event id is a hard error (`Status::duplicate`): the graph keys
+    nodes by id, so accepting both would merge two events and let one inherit
+    the other's edges. A cycle between sequence and semantic evidence is
+    likewise refused rather than resolved.
+  - `chronos inspect` prints the split and the defect counts, and exports them
+    in `--json`. `ReplaySession::dependency_report()` exposes the same account
+    to library callers.
+  - 8 new tests (suite total 183), including the forward-reference case, a
+    same-stream contradiction, and the retention bound.
 - **Real-data adapters** — `chronos ingest --adapter itch|fix --input FILE` reads
   captures instead of generating them.
   - `adapters/itch.hpp` reads NASDAQ TotalView-ITCH 5.0 (`A`, `F`, `E`, `C`, `X`,

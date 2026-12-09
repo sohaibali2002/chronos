@@ -5,6 +5,21 @@ The full, human-readable changelog lives at the repository root in
 
 ## Unreleased
 
+- `causal/dependencies.hpp`: dependency construction is now two-pass. Pass 1
+  indexes event ids, `(stream, sequence)` pairs and order submissions; pass 2
+  emits edges from those indexes, so a fill or acknowledgement that appears
+  *before* its submission in capture order still gets its edge — the case the
+  previous single pass lost, leaving the scheduler able to deliver an ack before
+  the order it acknowledges. `DependencyReport` splits edges by evidence
+  (`sequence_edges`, `semantic_edges`) and counts `missing_origins`,
+  `duplicate_submissions`, `duplicate_sequences` and `sequence_holes`, retaining
+  up to 256 examples with exact counters beyond that. Sequence gaps break the
+  chain and are now reported. A repeated event id and a cycle between sequence
+  and semantic evidence are hard errors. `chronos inspect` prints the split and
+  the defect counts (also in `--json`), and `ReplaySession::dependency_report()`
+  exposes them to library callers. 8 new tests (suite total 183); see
+  [Inspect a trace](how-to/inspect-a-trace.md) and
+  [API reference](reference/api.md).
 - `chronos ingest --adapter itch|fix --input FILE`: real-data adapters beside the
   synthetic generator. ITCH 5.0 (`A`,`F`,`E`,`C`,`X`,`D`,`P`,`U`) is aggregated
   into price levels — a declared projection, since the tape is order-level — and

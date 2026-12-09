@@ -93,6 +93,43 @@ class CausalGraph {
 path builds the graph, then calls `find_cycle()` once; a cycle is reported as
 the list of event ids on it, not as internal indices.
 
+## `causal/dependencies.hpp`
+
+```cpp
+enum class DependencyDefectKind { missing_origin, duplicate_submission,
+                                  duplicate_sequence, sequence_hole };
+struct DependencyDefect { DependencyDefectKind kind; EventId event, related;
+                          StreamId stream; OrderId order; std::uint64_t sequence; };
+struct DependencyReport {
+  std::uint64_t nodes, edges, sequence_edges, semantic_edges;
+  std::uint64_t missing_origins, duplicate_submissions, duplicate_sequences,
+                sequence_holes;
+  std::vector<DependencyDefect> defects;  // at most kMaxRetainedDefects
+  bool defects_truncated;
+};
+struct DependencyGraph { CausalGraph graph; DependencyReport report; };
+
+Result<DependencyGraph> build_dependency_graph(std::span<const EventRecord>);
+```
+
+Two passes over the trace. Pass 1 indexes event ids, `(stream, sequence)` pairs
+and order submissions, and reports index collisions; pass 2 emits sequence edges
+(adjacent numbers only, never across a gap) and semantic edges (submission of an
+order id -> the ack/fill/cancel naming it). Because the order index is complete
+before any semantic edge is resolved, a reference that appears *before* its
+submission in capture order still gets its edge -- the case a single pass loses.
+
+Defects are counted exactly and described up to `kMaxRetainedDefects` (256), so
+a damaged trace cannot produce an unbounded report. Two things are hard errors:
+a repeated event id (`Status::duplicate`, because the graph keys nodes by id and
+merging them would fabricate history) and a cycle, which means the sequence and
+semantic evidence contradict each other.
+
+`build_trace_graph()` in `replay/session.hpp` remains the graph-only view; it
+returns `Status::duplicate` or `Status::cycle_detected` under the same
+conditions. `ReplaySession::dependency_report()` exposes the full account after
+the graph has been built.
+
 ## `state/market.hpp`
 
 ```cpp

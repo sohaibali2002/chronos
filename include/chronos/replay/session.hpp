@@ -44,6 +44,7 @@
 #include <string_view>
 #include <vector>
 
+#include "chronos/causal/dependencies.hpp"
 #include "chronos/causal/graph.hpp"
 #include "chronos/core/result.hpp"
 #include "chronos/event/event.hpp"
@@ -123,6 +124,11 @@ public:
     /// The happens-before graph built from the trace. Built on first access.
     [[nodiscard]] const CausalGraph& graph() const;
 
+    /// How the graph was built: edge counts by evidence kind, and every trace
+    /// defect that kept an edge out (missing order origins, sequence holes, ...).
+    /// Valid after `graph()` (or any call that builds it); empty before.
+    [[nodiscard]] const DependencyReport& dependency_report() const;
+
     /// Compute the dispatch order as indices into `trace()`.
     [[nodiscard]] Result<std::vector<std::size_t>> schedule(OrderingPolicy policy) const;
 
@@ -138,6 +144,7 @@ private:
     std::vector<EventRecord> trace_{};
     ClockDomainRegistry clocks_{};
     mutable std::optional<CausalGraph> graph_{};
+    mutable DependencyReport dependency_report_{};
     mutable Status graph_status_{Status::ok};
 
     struct SemanticLink {

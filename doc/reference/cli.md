@@ -97,6 +97,14 @@ Summarises a segment: header, clocks, event and block counts, span, streams,
 sequence holes, proof-graph shape, and per-schema counts. Reads the whole file;
 for a truncated file it prints what survived, names the reason, and exits 4.
 
+The `dependencies:` and `defects:` lines that follow `proof graph` account for
+the edges the graph actually contains: how many come from producer sequence
+numbers, how many from order references, and how many references could not be
+proven (missing order origins, duplicate submissions, duplicate sequence
+numbers). `--json` exports the same numbers as `sequence_edges`,
+`semantic_edges`, `missing_origins`, `duplicate_submissions`,
+`duplicate_sequences` and `dependency_defects_truncated`.
+
 ## `chronos replay`
 
 ```text
