@@ -1,0 +1,150 @@
+# CLI reference
+
+```text
+chronos <command> [options]
+```
+
+Global option: `--json` switches the output to a single JSON object on stdout.
+Diagnostics always go to stderr.
+
+## `chronos version`
+
+```text
+$ chronos version
+chronos 0.1.0
+ledger format version: 1
+compiler: gcc 12.2.0
+c++ standard: 202002
+```
+
+Exits 0. Useful in a bug report: it pins the format version the binary writes.
+
+## `chronos ingest`
+
+```text
+chronos ingest --out FILE [--events N] [--seed S] [--gap-every N] [--lookahead]
+               [--manifest FILE]
+```
+
+Generates a synthetic segment. Deterministic: same flags, same bytes.
+
+| Flag | Default | Effect |
+| --- | --- | --- |
+| `--out FILE` | required | Destination. Refuses to overwrite an existing file (exit 4). |
+| `--events N` | 600 | Events requested; the realised count is higher because each order round trip emits several. |
+| `--seed S` | 1 | PRNG seed. |
+| `--gap-every N` | off | Drop one message every N events on a private stream. |
+| `--lookahead` | off | Plant a decision that precedes, in time, evidence it was handed. |
+| `--manifest FILE` | none | Also write the run manifest as JSON. |
+
+Prints the realised event count, the seed, which defects were planted, and the
+manifest fingerprint. Exits 0, or 3 if the file cannot be created.
+
+## `chronos inspect`
+
+```text
+chronos inspect FILE
+```
+
+Summarises a segment: header, clocks, event and block counts, span, streams,
+sequence holes, proof-graph shape, and per-schema counts. Reads the whole file;
+for a truncated file it prints what survived, names the reason, and exits 4.
+
+## `chronos replay`
+
+```text
+chronos replay FILE [--ordering P] [--max-events N]
+```
+
+Runs the replay session against a null target and prints what happened:
+dispatched events, decisions taken, ties broken, filled volume, live orders,
+the final state digest, the knowledge hash, and hole/missing-message counts.
+
+`--max-events` bounds the work; the default is the whole file.
+
+## `chronos verify`
+
+```text
+chronos verify FILE [--ordering P] [--allow CF-01,...] [--max-events N]
+```
+
+Runs the nine contracts and prints findings and a summary. Exits 5 on any
+violation, 0 otherwise.
+
+`--allow` takes a comma-separated list of contract codes to acknowledge.
+Recognised **warning** codes are dropped from the findings and counted in an
+`acknowledged: N warning(s) suppressed by --allow` line, so the suppression is
+visible in the report. A violation code is recognised but cannot be
+suppressed. An unrecognised code is a usage error (exit 2).
+
+## `chronos compare`
+
+```text
+chronos compare BASELINE CANDIDATE [--ordering P]
+```
+
+Classifies the difference between two runs. Verdicts: `identical`,
+`action_divergence`, `timing_divergence`, `evidence_divergence`, `confounded`.
+Exit 0 for every verdict — the exit code describes whether the comparison could
+be made, not what it found. See [Compare two runs](../how-to/compare-runs.md).
+
+## `chronos scenario`
+
+```text
+chronos scenario BASE --spec FILE --out FILE [--json]
+```
+
+Applies a fault schedule to `BASE` and writes the damaged copy to `--out`. The
+base segment is never modified and an existing output file is never overwritten
+(exit 3). Verifies the damaged trace in capture order and compares the findings
+with the file's `expect` lines.
+
+Exit 0 when every expected contract fired, 5 when one did not, 2 for a rejected
+scenario file (the message names the line), 3 when the base trace or the output
+could not be read or created.
+
+Scenario names are reported back as `scenario:<name>` in the output segment's
+label, so a damaged trace is identifiable as manufactured from `inspect` alone.
+See [Inject faults](../how-to/inject-faults.md) and the
+[scenario file reference](scenario-file.md).
+
+## `chronos autopsy`
+
+```text
+chronos autopsy FILE [--ordering P]
+```
+
+Latency between causally linked event pairs, reported as `lower`/`upper`
+interval bounds. See [Autopsy a trace's latency](../how-to/autopsy-latency.md).
+
+## `chronos manifest`
+
+```text
+chronos manifest FILE [--out FILE]
+```
+
+Prints the run manifest as JSON, or writes it to `--out`. The manifest carries
+the fingerprint a run is identified by.
+
+## Ordering policies
+
+| Name | Visible when |
+| --- | --- |
+| `captured` | In file order, regardless of stamps. Reproduces what the system saw. |
+| `evidence_only` | Its interval is fully in the past. Default. |
+| `conservative` | As `evidence_only`, with ties resolved against the decision. |
+
+An unknown policy name is a usage error (exit 2). The same policy must be used
+on both sides of a `compare`.
+
+## JSON output
+
+Every command accepts `--json`. The top-level object always has `command`;
+error objects add `status` and `reason`. Shapes are documented per command in
+the how-to pages and are stable within a ledger format version.
+
+## Exit codes
+
+`0` ok, `1` internal, `2` usage, `3` io, `4` corrupt input, `5` contract
+violation, `6` indeterminate. Full table:
+[Exit codes](exit-codes.md).

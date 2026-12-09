@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.venv/
+
+# Tooling
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Documentation build
+site/
+
+# Local run artifacts (stores, ledgers, journals produced by following the docs)
+.chronofence/
+demo-store.json
+journal.json
+run.txt
+
+# Editors and OS
+.DS_Store
+.idea/
+.vscode/

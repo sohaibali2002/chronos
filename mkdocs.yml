@@ -1,0 +1,71 @@
+site_name: CHRONOS
+site_description: Causal execution verification for low-latency trading systems
+site_url: https://chronos-project.github.io/chronos/
+docs_dir: doc
+site_dir: site
+use_directory_urls: true
+
+theme:
+  name: material
+  palette:
+    - scheme: slate
+      primary: indigo
+      accent: teal
+      toggle:
+        icon: material/brightness-4
+        name: Switch to light mode
+    - scheme: default
+      primary: indigo
+      accent: teal
+      toggle:
+        icon: material/brightness-7
+        name: Switch to dark mode
+  features:
+    - navigation.sections
+    - navigation.top
+    - content.code.copy
+    - search.suggest
+    - toc.follow
+
+markdown_extensions:
+  - admonition
+  - tables
+  - toc:
+      permalink: true
+      toc_depth: 3
+  - pymdownx.highlight
+  - pymdownx.superfences
+  - pymdownx.details
+  - attr_list
+
+strict: true
+
+nav:
+  - Home: index.md
+  - Getting started: getting-started.md
+  - Tutorial:
+      - Your first trace: tutorials/first-trace.md
+  - How-to guides:
+      - Capture your strategy: how-to/capture-your-strategy.md
+      - Inspect a trace: how-to/inspect-a-trace.md
+      - Replay deterministically: how-to/replay-deterministically.md
+      - Verify contracts: how-to/verify-contracts.md
+      - Compare two runs: how-to/compare-runs.md
+      - Inject faults: how-to/inject-faults.md
+      - Autopsy latency: how-to/autopsy-latency.md
+      - Recover a truncated trace: how-to/recover-a-truncated-trace.md
+  - Reference:
+      - CLI: reference/cli.md
+      - Ledger format: reference/formats.md
+      - Contracts: reference/contracts.md
+      - Scenario file: reference/scenario-file.md
+      - Exit codes: reference/exit-codes.md
+      - API: reference/api.md
+  - Explanation:
+      - The evidence model: explanation/evidence-model.md
+      - Clocks and ordering: explanation/clocks-and-ordering.md
+      - Design decisions: explanation/design-decisions.md
+      - Limits: explanation/limits.md
+  - Benchmarks: benchmarks.md
+  - Troubleshooting: troubleshooting.md
+  - Changelog: changelog.md

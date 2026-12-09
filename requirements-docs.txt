@@ -1,0 +1,4 @@
+# Documentation toolchain. Pinned to what the site is built and checked with;
+# scripts/check_links.py itself needs only the Python standard library.
+mkdocs==1.6.1
+mkdocs-material>=9.5,<10

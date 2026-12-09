@@ -1,0 +1,85 @@
+# Changelog
+
+All notable changes to CHRONOS are recorded here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- **Fault injection** — `chronos scenario BASE --spec FILE --out FILE` applies a
+  schedule of deterministic faults to a trace and writes the damaged copy as a
+  new segment. Seven kinds: `drop`, `duplicate`, `delay`, `promote`, `reorder`,
+  `clock_step` and `truncate_payload`. Every mutation sets the quality flag the
+  format has for it, and every fault leaves evidence with the count and positions
+  it touched.
+- **Scenario files** — a bounded, four-directive line format (`name`, `seed`,
+  `fault`, `expect`) with no quoted strings and explicit limits: 64 faults,
+  64 KiB, 512 bytes per line. Positions are resolved against the trace as
+  previous faults left it, which the reference states plainly.
+- **Scenario verification** — the damaged trace is verified in capture order and
+  the observed contract codes are compared with the file's `expect` lines; a
+  missing expectation exits 5. Unexpected findings are reported, not failed.
+- **Sixteen new tests** covering the parser's rejections, every fault kind, seeded
+  reproducibility, schedule ordering and a write/read round trip through the
+  ledger.
+- `doc/how-to/inject-faults.md` and `doc/reference/scenario-file.md`.
+
+### Changed
+
+- `doc/reference/contracts.md` now states which contract is provoked by which
+  injected fault; CF-03, CF-05, CF-06 and CF-04 have no injected counterpart
+  for the reasons it gives (replay tests, or a property of the reconstructed
+  book rather than of arrival order).
+- `doc/explanation/limits.md` records that every contract now has a test that
+  shows it firing, and how each one is provoked.
+
+## [0.1.0] - 2026-12-09
+
+First release of the C++20 implementation.
+
+### Added
+
+- **Ledger format 1** — append-only binary segments with a 64-byte file header,
+  clock table, CRC-32-protected blocks, index and footer. A block is the unit of
+  integrity and recovery: it is read whole or reported unread.
+- **Interval clocks** — every timestamp is an interval derived from raw ticks,
+  domain resolution, base uncertainty and the calibration valid at that tick;
+  calibrations travel inside the trace. A `long double` fallback replaces
+  `__int128` where the compiler lacks it.
+- **Causal graph** — happened-before relations over events, cycle detection
+  reported by event id, and a bulk construction path that checks once instead of
+  per edge.
+- **Replay** — visibility frontier with `captured`, `evidence_only` and
+  `conservative` ordering policies, tie counting, and hole-set gap tracking that
+  does not depend on delivery order.
+- **Nine contracts** — CF-01 `sequence_gap`, CF-02 `sequence_regression`,
+  CF-03 `order_lifecycle`, CF-04 `book_overflow`, CF-05 `future_inputs`,
+  CF-06 `stale_inputs`, CF-07 `decision_without_inputs`, CF-08
+  `clock_regression`, CF-09 `undecodable_payload`.
+- **Run manifests** — stable fingerprint, replay and diff of two runs.
+- **Comparison** — `identical`, `decision_divergence`, `timing_only`,
+  `input_divergence`, `confounded`, `cardinality_divergence`; a confounded pair
+  is never attributed to the strategy.
+- **Latency autopsy** — interval-bounded percentiles for decision→submit,
+  submit→ack and ack→fill pairs; implausible negative lower bounds are dropped
+  rather than recorded.
+- **Execution twin** — latency and queue models that label every simulated fill
+  `modelled`; modelled fills never re-enter verification as evidence.
+- **CLI `chronos`** — `ingest`, `inspect`, `replay`, `verify`, `compare`,
+  `autopsy`, `manifest`, `version`; `--json` everywhere; exit codes 0–6.
+- **Documentation** — 22-page MkDocs site under `doc/`, strict build, link and
+  anchor checker, and this changelog.
+- **Tests and benchmarks** — 79 tests with a self-contained harness, an example
+  program, and micro-benchmarks for hashing, checksums, the histogram, the
+  ledger writer and the graph builder.
+
+### Known limitations
+
+- The execution twin is not a matching engine; no P&L or risk accounting.
+- The CLI loads a whole segment into memory.
+- CRC-32 and FNV-1a detect accidental corruption, not tampering.
+- The MSVC `long double` clock path compiles but is not covered by CI.
+
+[0.1.0]: https://github.com/chronos-project/chronos/releases/tag/v0.1.0
