@@ -276,7 +276,7 @@ void print_usage() {
         "  ingest  --adapter fix --input FILE --out FILE [--symbols SYM=ID,...]\n"
         "          [--price-decimals N]      read a FIX 4.4 session capture\n"
         "  inspect FILE                    summarise a segment: clocks, counts, gaps\n"
-        "  replay  FILE [--ordering P] [--max-events N]\n"
+        "  replay  FILE [--ordering P] [--max-events N] [--require-proven-order]\n"
         "                                  replay and print final state fingerprints\n"
         "  verify  FILE [--ordering P] [--allow CF-01,...] [--max-events N]\n"
         "                                  run the temporal contracts; exit 5 on violation\n"
@@ -725,6 +725,17 @@ int cmd_replay(const Args& args) {
     }
     ReplayPolicy options;
     options.ordering = policy;
+    // Opt-in strictness: by default a replay reports how much of its order was a
+    // choice; with this flag it refuses to make such a choice at all (exit 6,
+    // indeterminate, before the ambiguous event is dispatched).
+    options.require_proven_order = args.has("require-proven-order");
+    // `captured` replays the file's own order and makes no ordering claim, so
+    // the two flags ask for opposite things. Refusing the combination is better
+    // than silently honouring one of them.
+    if (policy == OrderingPolicy::captured && options.require_proven_order) {
+        complain("--require-proven-order cannot be combined with --ordering captured");
+        return kExitUsage;
+    }
     if (args.has("max-events")) {
         std::uint64_t max_events = 0;
         if (!parse_u64(args.get("max-events"), max_events)) {
@@ -754,6 +765,10 @@ int cmd_replay(const Args& args) {
         json.field("events_dispatched", report.events_dispatched);
         json.field("timers_dispatched", report.timers_dispatched);
         json.field("tie_break_decisions", report.tie_break_decisions);
+        json.field("proven_pairs", report.proven_pairs);
+        json.field("assumed_pairs", report.assumed_pairs);
+        json.field("choice_points", report.choice_points);
+        json.field("max_choice_width", report.max_choice_width);
         json.field("target_errors", report.target_errors);
         json.field("decisions", target.decisions());
         json.field("state_digest", target.state().state_digest());
@@ -771,6 +786,14 @@ int cmd_replay(const Args& args) {
     std::printf("decisions:    %llu\n", static_cast<unsigned long long>(target.decisions()));
     std::printf("ties broken:  %llu (adjacent events whose intervals overlap)\n",
                 static_cast<unsigned long long>(report.tie_break_decisions));
+    // The proof account. Printed for proof-based orderings; a captured replay
+    // claims nothing about order, so the zeros there are meaningful, not a bug.
+    std::printf("ordering:     %llu pairs proven by an edge, %llu assumed\n",
+                static_cast<unsigned long long>(report.proven_pairs),
+                static_cast<unsigned long long>(report.assumed_pairs));
+    std::printf("choices:      %llu steps with more than one legal event (widest %llu)\n",
+                static_cast<unsigned long long>(report.choice_points),
+                static_cast<unsigned long long>(report.max_choice_width));
     std::printf("filled volume:%llu\n",
                 static_cast<unsigned long long>(target.state().orders().filled_volume()));
     std::printf("live orders:  %zu\n", target.state().orders().live_count());

@@ -74,6 +74,16 @@ struct ReplayPolicy {
     /// Dispatch at most this many events (0 = no limit). Used by the tutorial
     /// and by triage on very large traces.
     std::uint64_t max_events{0};
+
+    /// Refuse to replay an order that is a choice rather than a proof.
+    ///
+    /// When true, the first delivery whose predecessor is not joined by a
+    /// proven edge stops the run with `Status::indeterminate` *before* the
+    /// ambiguous event is dispatched, and the report names the two events. This
+    /// is for questions of the form "what can I claim about this trace?" as
+    /// opposed to "what would the strategy have done?" -- the second is a
+    /// legitimate use of an assumed order, the first must not contain one.
+    bool require_proven_order{false};
 };
 
 /// What happened during a replay.
@@ -90,6 +100,22 @@ struct ReplayReport {
     /// A high count is not a bug in CHRONOS; it is a property of the clocks in
     /// the trace that the analyst must know about.
     std::uint64_t tie_break_decisions{0};
+
+    /// Consecutive deliveries joined by a *direct* proven edge, and those that
+    /// were not. The second is the scheduler's own admission: it picked the
+    /// next event because it sorted first among legal choices, not because the
+    /// trace said it came next. Checked only for proof-based orderings
+    /// (`evidence_only`, `conservative`); a `captured` replay reports 0/0
+    /// because it makes no ordering claim at all.
+    std::uint64_t proven_pairs{0};
+    std::uint64_t assumed_pairs{0};
+
+    /// Steps at which more than one event was ready, and the largest ready set
+    /// seen. `choice_points` counts decisions; `max_choice_width` says how wide
+    /// the widest one was. A trace with `choice_points == 0` has exactly one
+    /// admissible order and any replay of it is the same replay.
+    std::uint64_t choice_points{0};
+    std::uint64_t max_choice_width{0};
 };
 
 /// Consumer of a replay. Implementations must be deterministic and must not

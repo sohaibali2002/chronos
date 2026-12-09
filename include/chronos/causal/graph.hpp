@@ -114,6 +114,8 @@ public:
     [[nodiscard]] std::vector<EventId> sinks() const;
 
 private:
+    friend class CausalSchedule;
+
     struct Node {
         EventId id{0};
         TimeInterval interval{};

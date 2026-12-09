@@ -55,12 +55,19 @@ distinguish two orderings. If you need fewer, tighten the clocks.
 
 ### `conservative` -- earliest first
 
-Delivers events in ascending `earliest` order: nothing is delivered while
-another event could plausibly precede it. Strictest defensible total order, and
-the right one when the question is "could this decision have been different?".
+Resolves every choice by ascending `earliest` time, but only among events whose
+parents have all been delivered. An event is never released early because it
+carries an earlier stamp: the graph decides legality, the timestamp decides
+preference. Nothing is delivered while another *legal* event could plausibly
+precede it.
 
-It is more conservative than `evidence_only` where the graph has no edges at
-all, and identical to it wherever proof exists.
+It is more conservative than `evidence_only` wherever the graph leaves a choice,
+and identical to it wherever proof determines the order.
+
+The distinction matters: before this scheduler existed, `conservative` sorted
+the trace by timestamp, which could deliver a fill before the submission it
+filled whenever the venue clock and the strategy clock disagreed. A sort is not
+a schedule; this one cannot break an edge.
 
 ## Reading the report
 

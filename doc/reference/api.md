@@ -130,6 +130,42 @@ returns `Status::duplicate` or `Status::cycle_detected` under the same
 conditions. `ReplaySession::dependency_report()` exposes the full account after
 the graph has been built.
 
+## `causal/schedule.hpp`
+
+```cpp
+enum class CausalTieBreak { evidence, earliest, capture };
+
+class CausalSchedule {
+  static Result<CausalSchedule> create(const CausalGraph&, CausalTieBreak);
+  bool empty() const;  bool stuck() const;
+  std::size_t width() const;              // size of the ready set
+  std::vector<EventId> ready() const;     // in tie-break order
+  EventId take(std::size_t rank = 0);     // rank 0 = the tie-break's choice
+  bool last_edge_proven() const; bool has_last() const;
+  EventId last() const; std::uint64_t delivered() const;
+};
+```
+
+An incremental Kahn scheduler: a node becomes ready exactly when its last parent
+has been delivered, so no take() can violate an edge. `width()` is the number of
+events that could legally be delivered next, which is the width of the ambiguity
+at that step; `take(rank)` selects among them, which is what makes counterfactual
+replays legal linear extensions rather than invented orders.
+
+Tie-breaks: `evidence` is `(latest, earliest, id)` and reproduces
+`CausalGraph::topological_order()` exactly; `earliest` is `(earliest, latest,
+id)` and is the conservative preference; `capture` is insertion order, which for
+a trace is the recorder's own order.
+
+`last_edge_proven()` reports a **direct** edge from the previously delivered
+event, not reachability through a path. That understates proof but never
+overstates it, and keeps the per-delivery check O(degree).
+
+`ReplayReport` publishes `proven_pairs`, `assumed_pairs`, `choice_points` and
+`max_choice_width` for proof-based orderings, and `ReplayPolicy::
+require_proven_order` makes the first assumed pair end the run with
+`Status::indeterminate` before that event is dispatched.
+
 ## `state/market.hpp`
 
 ```cpp

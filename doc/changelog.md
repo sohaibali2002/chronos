@@ -5,6 +5,19 @@ The full, human-readable changelog lives at the repository root in
 
 ## Unreleased
 
+- `causal/schedule.hpp`: incremental scheduler over the proof graph.
+  `CausalSchedule` releases an event only when every parent has been delivered,
+  reports the ready set (`width()`, `ready()`), and lets callers take any member
+  of it (`take(rank)`) — the basis for legal linear extensions rather than
+  invented orders. Tie-breaks `evidence` (identical to `topological_order()`),
+  `earliest` and `capture` only choose among legal events. `ReplayReport` gains
+  `proven_pairs`, `assumed_pairs`, `choice_points` and `max_choice_width`;
+  `ReplayPolicy::require_proven_order` (CLI `replay --require-proven-order`)
+  stops at the first assumed pair with `Status::indeterminate`, exit 6, before
+  that event is dispatched. `conservative` now resolves ties among legal choices
+  instead of sorting by timestamp, which could deliver a fill before its
+  submission. 6 new tests (suite total 189); see
+  [Require a proven order](how-to/require-proven-order.md).
 - `causal/dependencies.hpp`: dependency construction is now two-pass. Pass 1
   indexes event ids, `(stream, sequence)` pairs and order submissions; pass 2
   emits edges from those indexes, so a fill or acknowledgement that appears

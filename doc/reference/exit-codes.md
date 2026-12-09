@@ -11,7 +11,7 @@ not on the text of the message.
 | 3 | `io_error` | A file could not be opened, created or read. |
 | 4 | `corrupt_data` | The trace exists but cannot be read faithfully: bad magic, CRC mismatch, truncated block, missing footer, or an unsupported format version. |
 | 5 | `violation` | The trace read fine and at least one contract was violated, a `chronos lab` variant did not preserve the baseline's semantics, or `chronos gate` found an unmet acceptance criterion. |
-| 6 | `indeterminate` | The order of events could not be established: the causal graph contains a cycle, or a required clock is uncalibrated. |
+| 6 | `indeterminate` | The order of events could not be established: the causal graph contains a cycle, a required clock is uncalibrated, or `chronos replay --require-proven-order` reached a delivery whose predecessor is not joined to it by a proven edge. |
 
 Two distinctions matter in practice:
 

@@ -108,7 +108,7 @@ numbers). `--json` exports the same numbers as `sequence_edges`,
 ## `chronos replay`
 
 ```text
-chronos replay FILE [--ordering P] [--max-events N]
+chronos replay FILE [--ordering P] [--max-events N] [--require-proven-order]
 ```
 
 Runs the replay session against a null target and prints what happened:
@@ -116,6 +116,22 @@ dispatched events, decisions taken, ties broken, filled volume, live orders,
 the final state digest, the knowledge hash, and hole/missing-message counts.
 
 `--max-events` bounds the work; the default is the whole file.
+
+Two further lines account for the order itself:
+
+```text
+ordering:     201 pairs proven by an edge, 9 assumed
+choices:      210 steps with more than one legal event (widest 3)
+```
+
+`proven` counts consecutive deliveries joined by a direct edge the trace
+asserts; `assumed` counts choices the tie-break made among events that were
+simultaneously legal. `--ordering captured` reports `0/0` for both, because it
+claims nothing about order.
+
+`--require-proven-order` stops at the first assumed pair, before dispatching
+that event, with `outcome: indeterminate` and exit 6; the reason names both
+event ids. It cannot be combined with `--ordering captured` (exit 2).
 
 ## `chronos verify`
 

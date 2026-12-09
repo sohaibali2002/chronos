@@ -3,8 +3,10 @@
 #include "chronos/replay/session.hpp"
 
 #include <algorithm>
+#include <string>
 #include <unordered_map>
 
+#include "chronos/causal/schedule.hpp"
 #include "chronos/event/payload.hpp"
 
 namespace chronos {
@@ -145,16 +147,26 @@ ReplayReport ReplaySession::run(ReplayTarget& target, const ReplayPolicy& policy
         return report;
     }
 
-    const std::vector<std::size_t>& indices = order.value();
+    // Index from event id to trace position. The scheduler works in ids; the
+    // dispatcher needs records, and this is the one map between them.
+    std::unordered_map<EventId, std::size_t> position;
+    position.reserve(trace_.size());
+    for (std::size_t i = 0; i < trace_.size(); ++i) position.emplace(trace_[i].id(), i);
+
     const TimeInterval* previous = nullptr;
 
-    for (const std::size_t index : indices) {
-        if (policy.max_events != 0 && report.events_dispatched >= policy.max_events) break;
-
+    // Dispatch one record. Extracted so the two driver loops below (plain order
+    // for `captured`, scheduler-driven for proof orderings) cannot drift apart
+    // in what they do with timers, target errors or the event cap.
+    auto dispatch = [&](std::size_t index) {
         const EventRecord& record = trace_[index];
         const EventView view = record.view();
 
-        // Count the places where ordering was a choice rather than a proof.
+        // Interval overlap is the *clock* ambiguity: two events whose
+        // calibration windows overlap cannot be ordered by time. It is counted
+        // separately from the proof-based account because the two answer
+        // different questions ("were the clocks precise enough?" versus "did
+        // the trace prove this order?").
         if (previous != nullptr && previous->concurrent_with(record.interval())) {
             ++report.tie_break_decisions;
         }
@@ -170,9 +182,7 @@ ReplayReport ReplaySession::run(ReplayTarget& target, const ReplayPolicy& policy
                     ++report.timers_dispatched;
                 }
             }
-            if (status != Status::ok) {
-                // fall through to count the error
-            }
+            // Timer failures fall through to the common error accounting below.
         } else {
             status = target.on_event(view);
         }
@@ -181,8 +191,88 @@ ReplayReport ReplaySession::run(ReplayTarget& target, const ReplayPolicy& policy
         if (status != Status::ok) {
             ++report.target_errors;
             report.outcome = status;
-            if (policy.stop_on_target_error) break;
         }
+        return status;
+    };
+
+    if (policy.ordering == OrderingPolicy::captured) {
+        // No ordering claim, so no proof accounting: the file's own order is
+        // the object under test, not a construction of ours.
+        for (const std::size_t index : order.value()) {
+            if (policy.max_events != 0 && report.events_dispatched >= policy.max_events) break;
+            if (dispatch(index) != Status::ok && policy.stop_on_target_error) break;
+        }
+        return report;
+    }
+
+    // Proof-based ordering: drive the incremental scheduler so that the width of
+    // each ready set, and whether the taken event was joined to the previous one
+    // by an edge, are recorded as they happen rather than inferred afterwards.
+    const CausalTieBreak tie = policy.ordering == OrderingPolicy::conservative
+                                   ? CausalTieBreak::earliest
+                                   : CausalTieBreak::evidence;
+    auto schedule_cursor = CausalSchedule::create(graph(), tie);
+    if (!schedule_cursor.has_value()) {
+        report.outcome = schedule_cursor.error().code;
+        report.reason = schedule_cursor.error().detail;
+        return report;
+    }
+
+    CausalSchedule& cursor = schedule_cursor.value();
+    while (!cursor.empty()) {
+        if (policy.max_events != 0 && report.events_dispatched >= policy.max_events) break;
+
+        const std::size_t width = cursor.width();
+        if (width > 1) {
+            ++report.choice_points;
+            if (width > report.max_choice_width) {
+                report.max_choice_width = width;
+            }
+        }
+
+        const EventId previous_id = cursor.last();
+        const EventId next = cursor.take();
+        const bool proven = cursor.last_edge_proven();
+        if (cursor.delivered() > 1) {
+            if (proven) {
+                ++report.proven_pairs;
+            } else {
+                ++report.assumed_pairs;
+            }
+        }
+
+        // Strict mode: stop *before* the assumed delivery, so everything in the
+        // report's state is downstream of proven order only. Dispatching first
+        // and complaining afterwards would leave exactly the contamination the
+        // caller asked to exclude.
+        if (policy.require_proven_order && cursor.delivered() > 1 && !proven) {
+            report.outcome = Status::indeterminate;
+            report.reason = "ordering between event " + std::to_string(previous_id) +
+                            " and event " + std::to_string(next) +
+                            " is not proven; both were ready at the same step";
+            return report;
+        }
+
+        const auto found = position.find(next);
+        if (found == position.end()) {
+            // The graph and the trace disagree about what exists. That is an
+            // internal inconsistency, not a data property: say so rather than
+            // silently skipping the event.
+            report.outcome = Status::internal;
+            report.reason = "scheduler produced an event absent from the trace";
+            return report;
+        }
+
+        if (dispatch(found->second) != Status::ok && policy.stop_on_target_error) break;
+    }
+
+    // A scheduler that cannot drain a non-empty graph is looking at a cycle.
+    // build_dependency_graph refuses those, so reaching here means the graph was
+    // built by hand; the outcome must still be honest rather than a silent
+    // truncation of the replay.
+    if (cursor.stuck() && report.outcome == Status::ok) {
+        report.outcome = Status::cycle_detected;
+        report.reason = "causal graph cannot be drained";
     }
 
     return report;

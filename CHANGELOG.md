@@ -18,6 +18,29 @@ All notable changes to CHRONOS are recorded here. The format follows
 
 ### Added
 
+- **`causal/schedule.hpp` — an incremental scheduler that cannot break an edge.**
+  `CausalSchedule` releases a node exactly when its last parent has been
+  delivered, exposes the ready set at every step, and lets a caller take any
+  element of it. `evidence`, `earliest` and `capture` tie-breaks choose among
+  *legal* events only; `evidence` reproduces `topological_order()` exactly, so
+  existing replays keep their order.
+  - `ReplayReport` now publishes `proven_pairs`, `assumed_pairs`,
+    `choice_points` and `max_choice_width`. "Proven" means a direct edge, which
+    understates proof (a longer path also proves order) but never overstates it.
+  - `ReplayPolicy::require_proven_order` and `chronos replay
+    --require-proven-order` stop at the first assumed pair with
+    `Status::indeterminate` (exit 6) *before* dispatching the ambiguous event, so
+    the reported state depends on proven order only. The reason names both event
+    ids.
+  - Fixed the "no previous event" sentinel: it used id 0, which is a real id in
+    zero-based captures, so the second delivery of such a trace reported no
+    proven edge at all.
+  - `conservative` now resolves ties among legal choices instead of sorting by
+    timestamp. The old policy could deliver a fill before its submission when
+    the two clocks disagreed -- a sort is not a schedule.
+  - 6 new tests (suite total 189): chain width and proofs, ready-set ranks, an
+    edge that outranks an earlier timestamp, strict stop, the proven/assumed
+    account, and the fully proven chain.
 - **`causal/dependencies.hpp` — proven dependencies, built in two passes.**
   `build_dependency_graph()` indexes the trace (event ids, `(stream, sequence)`,
   order submissions) before emitting any edge, so a reference to an order that
