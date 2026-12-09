@@ -29,7 +29,7 @@ Targets produced:
 | --- | --- |
 | `chronos` | static library, everything except the entry points |
 | `chronos_cli` | the `chronos` tool (installed as `build/chronos`) |
-| `chronos_tests` | the test suite (130 tests) |
+| `chronos_tests` | the test suite (175 tests) |
 | `chronos_example` | a complete embedding example |
 | `chronos_bench` | micro-benchmarks, only with `-DCHRONOS_BUILD_BENCH=ON` |
 

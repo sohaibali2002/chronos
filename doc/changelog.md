@@ -5,6 +5,18 @@ The full, human-readable changelog lives at the repository root in
 
 ## Unreleased
 
+- `chronos ingest --adapter itch|fix --input FILE`: real-data adapters beside the
+  synthetic generator. ITCH 5.0 (`A`,`F`,`E`,`C`,`X`,`D`,`P`,`U`) is aggregated
+  into price levels — a declared projection, since the tape is order-level — and
+  emits one event per level change plus trade prints; MoldUDP64 framing supplies
+  real sequence numbers, and the plain format is reported as having none. FIX 4.4
+  validates BodyLength, CheckSum and duplicate tags per message, converts decimal
+  prices exactly or rejects the message, and skips Rejected/CancelPending/
+  Replaced/Expired reports instead of inventing a lifecycle event. Every record
+  is accounted for as emitted, skipped or rejected, and the two adapters keep
+  `records_seen + extra_events == events + skipped + rejected`. 45 new tests
+  (suite total 175); see
+  [Ingest a real capture](how-to/ingest-real-data.md).
 - `chronos gate --root DIR [--json] [--manifest FILE]`: section 16.4 of the
   design document as ten executable criteria with the evidence behind each
   verdict. Exit 5 when any criterion is unmet, 1 when the gate itself cannot run.

@@ -221,8 +221,70 @@ Result<SyntheticTrace> generate_synthetic_trace(const SyntheticConfig&);
 Status write_synthetic_segment(const SyntheticConfig&, /* out path */);
 ```
 
-The adapter is the reference implementation of writing an event stream; copy
-its shape for a real feed handler.
+The adapter is the simplest writer of an event stream. The real adapters below
+show the rest of the contract: clock domains, the accounting report, and the
+refusal paths.
+
+## `adapters/import.hpp`
+
+Shared by every real-data adapter.
+
+```cpp
+struct ImportReport {
+  std::string adapter;
+  std::uint64_t records_seen, events_emitted, skipped, rejected;
+  std::uint64_t extra_events_from_one_record;
+  std::map<std::string, std::uint64_t> by_type;
+  std::vector<std::string> notes;
+  std::uint64_t notes_suppressed;
+  static constexpr std::size_t kMaxImportNotes = 64;
+  void note(std::string);                      // bounded; overflow is counted
+};
+
+struct ImportedTrace { ClockDomainRegistry clocks; std::vector<EventRecord> events; ImportReport report; };
+
+Result<std::vector<std::byte>> read_file_bytes(const std::filesystem::path&);
+Status write_imported_segment(const ImportedTrace&, const std::filesystem::path& label, ...);
+```
+
+`records_seen + extra_events_from_one_record == events_emitted + skipped + rejected`
+holds for every capture a parser accepts. That identity is what makes "nothing
+was dropped silently" a checkable statement rather than a promise.
+
+## `adapters/itch.hpp`
+
+```cpp
+struct ItchConfig {
+  StreamId stream{kItchTapeStream};   SourceId source{kItchSource};
+  Nanoseconds day_start_ns{0};        Nanoseconds tape_uncertainty_ns{0};
+  bool mold_udp64{false};             std::uint32_t price_decimals{4};
+  std::uint64_t max_tracked_orders{4'000'000};
+};
+Result<ImportedTrace> parse_itch(std::span<const std::byte>, const ItchConfig&);
+Status import_itch(std::span<const std::byte>, const ItchConfig&, /* out path */, /* manifest */);
+```
+
+`corrupt_data` names the byte offset and means the framing is damaged; an
+evidence defect inside a well-framed message (unknown order reference, execution
+larger than the resting order) is counted in `report.rejected` and the parse
+continues. Modelled messages: `A`, `F`, `E`, `C`, `X`, `D`, `P`, `U` of ITCH 5.0.
+
+## `adapters/fix.hpp`
+
+```cpp
+struct FixConfig {
+  StreamId stream{kFixSessionStream}; SourceId source{kFixSource};
+  std::uint32_t price_decimals{4};
+  std::vector<std::pair<std::string, InstrumentId>> instruments;
+};
+Result<ImportedTrace> parse_fix(std::span<const std::byte>, const FixConfig&);
+Status import_fix(std::span<const std::byte>, const FixConfig&, /* out path */, /* manifest */);
+```
+
+Validates BodyLength, CheckSum and duplicate tags on every message and returns
+`corrupt_data` with the offset rather than resynchronising. Maps `35=D`, `35=F`
+and `35=8` by `150=`; decimal prices are converted exactly or the message is
+rejected.
 
 ## Determinism contract
 

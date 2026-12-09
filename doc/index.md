@@ -94,6 +94,8 @@ defect that only one of them can see.
 
 - [Getting started](getting-started.md) -- build it, run it, in five minutes.
 - [Your first trace](tutorials/first-trace.md) -- the tutorial, end to end.
+- [Ingest a real capture](how-to/ingest-real-data.md) -- ITCH 5.0 market data and
+  FIX 4.4 order flow, and the honest limits of each mapping.
 - [Why CHRONOS](explanation/evidence-model.md) -- the evidence model, in depth.
 - [Run the acceptance gate](how-to/run-the-acceptance-gate.md) -- section 16.4 as
   a command, and what an unmet criterion means.

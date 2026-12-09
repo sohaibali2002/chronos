@@ -169,6 +169,7 @@ The documentation is plain Markdown under `doc/`, readable on GitHub or in any
 editor — no site generator, no build step:
 
 - [Getting started](doc/getting-started.md)
+- [How-to: ingest a real capture](doc/how-to/ingest-real-data.md)
 - [How-to: inject faults and prove a contract fires](doc/how-to/inject-faults.md)
 - [How-to: run a counterfactual lab](doc/how-to/run-a-counterfactual-lab.md)
 - [How-to: run the acceptance gate](doc/how-to/run-the-acceptance-gate.md)

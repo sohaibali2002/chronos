@@ -18,6 +18,33 @@ All notable changes to CHRONOS are recorded here. The format follows
 
 ### Added
 
+- **Real-data adapters** — `chronos ingest --adapter itch|fix --input FILE` reads
+  captures instead of generating them.
+  - `adapters/itch.hpp` reads NASDAQ TotalView-ITCH 5.0 (`A`, `F`, `E`, `C`, `X`,
+    `D`, `P`, `U`), plain length-prefixed or MoldUDP64-framed. Because ITCH is
+    order-level and CHRONOS models price levels, the adapter keeps the order
+    references and emits one event per *level* change with a total derived from
+    them — a projection recorded in the manifest as `projection=level_aggregate`,
+    not a quantity the venue published. An execution emits a trade print and its
+    level change; a replace is applied atomically so no intermediate book state
+    that never existed is published. Sequence numbers exist only with
+    `--mold-udp64`; without them the page says so rather than implying no gaps.
+  - `adapters/fix.hpp` reads FIX 4.4 session logs, validating BodyLength, CheckSum
+    and duplicate tags on every message and mapping `35=D`, `35=F` and `35=8` by
+    `150=`. Decimal prices convert exactly at `--price-decimals` or the message is
+    rejected. `Rejected`, `CancelPending`, `Replaced` and `Expired` execution
+    reports are skipped and counted, never mapped onto a cancel ack.
+  - Both report `records_seen / events / skipped / rejected` and satisfy
+    `records_seen + extra_events == events + skipped + rejected`; tests assert the
+    identity. `include/chronos/adapters/import.hpp` holds the shared report and
+    segment writer.
+  - `doc/how-to/ingest-real-data.md`, plus `--adapter`, `--mold-udp64`,
+    `--day-start`, `--tape-uncertainty`, `--symbols` and `--price-decimals` in the
+    CLI reference and the adapter headers in the API reference.
+  - 45 tests across `tests/test_adapters_itch.cpp` and `tests/test_adapters_fix.cpp`
+    (suite total 175). Fixtures are built field by field from the published
+    layouts; they have not been run against a licensed production capture, and
+    the documentation says so.
 - **Acceptance gate** — `chronos gate --root DIR [--json] [--manifest FILE]`
   runs design document section 16.4 as ten criteria (`G-01`..`G-10`) and prints
   each verdict with the evidence behind it. Exit 5 when any criterion is unmet,

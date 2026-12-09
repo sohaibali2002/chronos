@@ -24,9 +24,19 @@ Exits 0. Useful in a bug report: it pins the format version the binary writes.
 ```text
 chronos ingest --out FILE [--events N] [--seed S] [--gap-every N] [--lookahead]
                [--manifest FILE]
+chronos ingest --adapter itch --input FILE --out FILE [--mold-udp64]
+               [--day-start NS] [--tape-uncertainty NS] [--price-decimals N]
+               [--manifest FILE]
+chronos ingest --adapter fix --input FILE --out FILE [--symbols SYM=ID,...]
+               [--price-decimals N] [--manifest FILE]
 ```
 
-Generates a synthetic segment. Deterministic: same flags, same bytes.
+Writes a segment from either the synthetic generator or a real capture. The
+default adapter is `synthetic`, so existing invocations are unchanged.
+
+### Synthetic (`--adapter synthetic`, the default)
+
+Deterministic: same flags, same bytes.
 
 | Flag | Default | Effect |
 | --- | --- | --- |
@@ -39,6 +49,43 @@ Generates a synthetic segment. Deterministic: same flags, same bytes.
 
 Prints the realised event count, the seed, which defects were planted, and the
 manifest fingerprint. Exits 0, or 3 if the file cannot be created.
+
+### ITCH 5.0 (`--adapter itch`)
+
+Reads a NASDAQ TotalView-ITCH 5.0 message stream and writes level book events and
+trade prints: order-level messages are aggregated into price-level totals, which
+is a declared projection (`projection=level_aggregate`) rather than a field the
+venue published. See [ingest a real capture](../how-to/ingest-real-data.md).
+
+| Flag | Default | Effect |
+| --- | --- | --- |
+| `--input FILE` | required | The capture. |
+| `--mold-udp64` | off | The file is MoldUDP64 packet-framed, so each message gets a real sequence number. Without it the wire has none and gap detection has no input. |
+| `--day-start NS` | 0 | UTC instant the tape's `00:00:00` maps to. 0 makes the trace an ordering only. |
+| `--tape-uncertainty NS` | 0 | Extra half-width added to every tape timestamp. |
+| `--price-decimals N` | 4 | Venue price scale, recorded in the manifest. Not applied: prices stay integer. |
+| `--manifest FILE` | none | Run manifest with the accounting and the clock domains. |
+
+### FIX 4.4 (`--adapter fix`)
+
+Reads a FIX 4.4 session log and maps `35=D`, `35=F` and `35=8` (by `150=`) onto
+the order-lifecycle payloads. Every message must pass BodyLength, CheckSum and
+duplicate-tag checks; a failure stops the import with `corrupt_data` and the byte
+offset.
+
+| Flag | Default | Effect |
+| --- | --- | --- |
+| `--input FILE` | required | The capture. One session per file. |
+| `--symbols SYM=ID,...` | empty | Symbol → instrument table. Without it symbols are hashed (deterministic, but will not match another source's ids). |
+| `--price-decimals N` | 4 | Grid the decimal prices must fit exactly. A price that does not fit is rejected, not rounded. |
+| `--manifest FILE` | none | Run manifest with the accounting and the clock domains. |
+
+Both real adapters reject generator flags (`--events`, `--seed`, `--gap-every`,
+`--lookahead`) with a usage error instead of ignoring them, print
+`records / events / skipped / rejected`, every note, and a warning when anything
+was rejected. `--json` prints the same figures as one object. Exits 0, 2 on a
+usage error, 4 when the input cannot be read or is structurally corrupt, 3 when
+the segment cannot be written.
 
 ## `chronos inspect`
 

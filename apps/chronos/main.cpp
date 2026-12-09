@@ -27,6 +27,9 @@
 #include <string_view>
 #include <vector>
 
+#include "chronos/adapters/fix.hpp"
+#include "chronos/adapters/import.hpp"
+#include "chronos/adapters/itch.hpp"
 #include "chronos/adapters/synthetic_feed.hpp"
 #include "chronos/analysis/latency.hpp"
 #include "chronos/core/checksum.hpp"
@@ -267,6 +270,11 @@ void print_usage() {
         "commands:\n"
         "  ingest  --out FILE [--events N] [--seed S] [--gap-every N] [--lookahead]\n"
         "          [--manifest FILE]        generate a synthetic trace segment\n"
+        "  ingest  --adapter itch --input FILE --out FILE [--mold-udp64]\n"
+        "          [--day-start NS] [--tape-uncertainty NS] [--price-decimals N]\n"
+        "                                  read a TotalView-ITCH 5.0 capture\n"
+        "  ingest  --adapter fix --input FILE --out FILE [--symbols SYM=ID,...]\n"
+        "          [--price-decimals N]      read a FIX 4.4 session capture\n"
         "  inspect FILE                    summarise a segment: clocks, counts, gaps\n"
         "  replay  FILE [--ordering P] [--max-events N]\n"
         "                                  replay and print final state fingerprints\n"
@@ -312,12 +320,176 @@ int cmd_version() {
     return kExitOk;
 }
 
+// `ingest --adapter itch|fix`: read a real capture and write a segment.
+//
+// Kept apart from the synthetic path because the two accept different options
+// and, more importantly, have different failure stories: a synthetic trace is
+// wrong only if the generator is wrong, while a capture can be *incomplete*
+// without being corrupt. `rejected` is reported, never silently absorbed.
+int ingest_real(const Args& args, const std::string& adapter, const std::string& out) {
+    const std::string input = args.get("input");
+    if (input.empty()) {
+        complain("--adapter " + adapter + " requires --input FILE");
+        return kExitUsage;
+    }
+    // Refuse to accept a generator option that would otherwise be ignored: a
+    // silently ignored `--seed 7` reads as "the trace is reproducible from
+    // seed 7" when in fact the seed never mattered.
+    for (const char* generator_option : {"events", "seed", "gap-every", "lookahead"}) {
+        if (args.has(generator_option)) {
+            complain(std::string("--") + generator_option + " applies only to --adapter synthetic");
+            return kExitUsage;
+        }
+    }
+
+    std::uint64_t price_decimals = 4;
+    if (args.has("price-decimals")) {
+        if (!parse_u64(args.get("price-decimals"), price_decimals) || price_decimals > 9) {
+            complain("--price-decimals must be an integer between 0 and 9");
+            return kExitUsage;
+        }
+    }
+
+    auto bytes = read_file_bytes(input);
+    if (!bytes.has_value()) {
+        complain(bytes.error().detail);
+        return exit_code_for(bytes.error().code);
+    }
+
+    Manifest provenance;
+    ImportReport report;
+    Status status = Status::ok;
+
+    if (adapter == "itch") {
+        ItchConfig config;
+        config.price_decimals = static_cast<std::uint32_t>(price_decimals);
+        config.mold_udp64 = args.has("mold-udp64");
+
+        std::uint64_t value = 0;
+        if (args.has("day-start")) {
+            if (!parse_u64(args.get("day-start"), value)) {
+                complain("--day-start must be nanoseconds since the epoch");
+                return kExitUsage;
+            }
+            config.day_start_ns = static_cast<Nanoseconds>(value);
+        }
+        if (args.has("tape-uncertainty")) {
+            if (!parse_u64(args.get("tape-uncertainty"), value)) {
+                complain("--tape-uncertainty must be nanoseconds");
+                return kExitUsage;
+            }
+            config.tape_uncertainty_ns = static_cast<Nanoseconds>(value);
+        }
+        status = import_itch(bytes.value(), config, out, &provenance, &report);
+    } else if (adapter == "fix") {
+        FixConfig config;
+        config.price_decimals = static_cast<std::uint32_t>(price_decimals);
+
+        // "--symbols AAPL=7,MSFT=8": the table that decides which instrument id
+        // an order belongs to. Without it the adapter hashes the symbol, which
+        // is deterministic but will not match ids from another source.
+        const std::string symbols = args.get("symbols");
+        std::size_t start = 0;
+        while (start < symbols.size()) {
+            std::size_t stop = symbols.find(',', start);
+            if (stop == std::string::npos) stop = symbols.size();
+            const std::string entry = symbols.substr(start, stop - start);
+            start = stop + 1;
+            if (entry.empty()) continue;
+            const std::size_t equals = entry.find('=');
+            if (equals == std::string::npos || equals == 0 || equals + 1 == entry.size()) {
+                complain("--symbols entries must look like SYMBOL=ID");
+                return kExitUsage;
+            }
+            std::uint64_t id = 0;
+            if (!parse_u64(entry.substr(equals + 1), id)) {
+                complain("--symbols ids must be unsigned integers");
+                return kExitUsage;
+            }
+            config.instruments.emplace_back(entry.substr(0, equals),
+                                            static_cast<InstrumentId>(id));
+        }
+        status = import_fix(bytes.value(), config, out, &provenance, &report);
+    } else {
+        complain("unknown adapter '" + adapter + "' (expected synthetic, itch or fix)");
+        return kExitUsage;
+    }
+
+    if (status != Status::ok) {
+        complain(std::string("ingest failed: ") + std::string(to_string(status)));
+        return exit_code_for(status);
+    }
+
+    if (args.has("manifest")) {
+        const Status written = provenance.write(args.get("manifest"));
+        if (written != Status::ok) {
+            complain("cannot write manifest");
+            return kExitIo;
+        }
+    }
+
+    if (args.has("json")) {
+        JsonWriter json;
+        json.begin_object();
+        json.field("command", "ingest");
+        json.field("adapter", adapter);
+        json.field("input", input);
+        json.field("out", out);
+        json.field("bytes_read", static_cast<std::uint64_t>(bytes.value().size()));
+        json.field("records_seen", report.records_seen);
+        json.field("events", report.events_emitted);
+        json.field("skipped", report.skipped);
+        json.field("rejected", report.rejected);
+        json.field("extra_events", report.extra_events_from_one_record);
+        json.key("by_type");
+        json.begin_object();
+        for (const auto& [type, count] : report.by_type) {
+            json.field(type, count);
+        }
+        json.end_object();
+        json.key("notes");
+        json.begin_array();
+        for (const std::string& note : report.notes) json.value(note);
+        json.end_array();
+        json.field("manifest_fingerprint", provenance.fingerprint());
+        json.end_object();
+        std::printf("%s\n", json.text().c_str());
+        return kExitOk;
+    }
+
+    std::printf("adapter: %s\n", adapter.c_str());
+    std::printf("input: %s (%zu bytes)\n", input.c_str(), bytes.value().size());
+    std::printf("records: %llu  events: %llu  skipped: %llu  rejected: %llu\n",
+                static_cast<unsigned long long>(report.records_seen),
+                static_cast<unsigned long long>(report.events_emitted),
+                static_cast<unsigned long long>(report.skipped),
+                static_cast<unsigned long long>(report.rejected));
+    std::printf("out: %s\n", out.c_str());
+    for (const std::string& note : report.notes) {
+        std::printf("note: %s\n", note.c_str());
+    }
+    if (report.notes_suppressed > 0) {
+        std::printf("note: %llu further note(s) suppressed\n",
+                    static_cast<unsigned long long>(report.notes_suppressed));
+    }
+    if (report.rejected > 0) {
+        std::printf(
+            "warning: %llu record(s) could not be mapped; the capture is incomplete or out of "
+            "order there\n",
+            static_cast<unsigned long long>(report.rejected));
+    }
+    return kExitOk;
+}
+
 int cmd_ingest(const Args& args) {
     const std::string out = args.get("out");
     if (out.empty()) {
         complain("ingest requires --out FILE");
         return kExitUsage;
     }
+
+    const std::string adapter = args.get("adapter", "synthetic");
+    if (adapter != "synthetic") return ingest_real(args, adapter, out);
 
     SyntheticConfig config;
     if (args.has("events")) {
